@@ -1,0 +1,22 @@
+name: Feature request
+description: A design check, report or workflow GeoMinePlan should support
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**This issue is public.** Describe the workflow in general terms; no real company data."
+  - type: textarea
+    id: need
+    attributes:
+      label: The planning task and what is missing
+      description: Open pit, optimiser, pit design, underground stopes, development, economics or export?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it is done today (other software, spreadsheets) and the expected output
+  - type: textarea
+    id: refs
+    attributes:
+      label: References (methods, papers, standards)

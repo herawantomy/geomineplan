@@ -1,28 +1,33 @@
 [build-system]
-requires = ["setuptools>=69", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "geomineplan"
-version = "0.7.0"
-description = "Interactive open-pit design check: draw or drag a pit floor, get benched walls, ore/waste tonnes, revenue and cost, and red/yellow/green wall safety and productivity flags."
+version = "0.8.0"
+description = "Interactive open-pit and underground mine design in 3D: drag pits, stopes and tunnels; exact pit optimiser, pit design from shells, tonnes, EBITDA and red/yellow/green safety checks."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
-authors = [{ name = "Tomy Herawan" }]
-maintainers = [{ name = "Tomy Herawan" }]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Tomy Hidayat Herawan" }]
+maintainers = [{ name = "Tomy Hidayat Herawan" }]
 keywords = ["mining", "open pit", "pit design", "mine planning", "slope stability", "geotechnical",
-            "block model", "pit optimization", "strip ratio", "revenue", "cost", "geology"]
+            "block model", "pit optimization", "pit optimisation", "lerchs-grossmann", "pseudoflow", "pit design",
+            "underground mining", "stope design", "mine development", "EBITDA", "strip ratio", "geology"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
-  "License :: OSI Approved :: MIT License",
   "Intended Audience :: Science/Research",
   "Topic :: Scientific/Engineering",
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: End Users/Desktop",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
 ]
 dependencies = [
   "numpy>=1.24",
@@ -35,10 +40,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "build>=1.0"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "build>=1.2", "twine>=5", "pip-audit>=2.7"]
 
 [project.urls]
 Homepage = "https://github.com/herawantomy/geomineplan"
+Changelog = "https://github.com/herawantomy/geomineplan/blob/main/CHANGELOG.md"
 Issues = "https://github.com/herawantomy/geomineplan/issues"
 
 [project.scripts]

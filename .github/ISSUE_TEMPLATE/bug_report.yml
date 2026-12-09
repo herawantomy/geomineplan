@@ -1,0 +1,40 @@
+name: Bug report
+description: Something gives a wrong result, an error, or a crash
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Do not attach real company data (block models, topographies, pit designs, costs,
+        coordinates of a real operation). Please make a small synthetic example instead, e.g. from
+        `geomineplan demo`. Security problems: use Security → Report a vulnerability.
+  - type: input
+    id: version
+    attributes:
+      label: GeoMinePlan version
+      description: output of `geomineplan --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [App - open pit page, App - underground page, Command line, Python API]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps or code to reproduce (synthetic data only)
+      render: python
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment
+      description: Windows / Linux / macOS version, Python version, browser

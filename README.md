@@ -1,7 +1,27 @@
 # GeoMinePlan
 
-Interactive open-pit and underground design check. Drag the pit floor, a stope or a tunnel (decline, drive, shaft)
-in 3D and the tonnes, the money and a **red / yellow / green** flag on every wall and tunnel leg update straight away.
+**Interactive open-pit and underground mine design in 3D, in plain Python.**
+
+[![CI](https://github.com/herawantomy/geomineplan/actions/workflows/ci.yml/badge.svg)](https://github.com/herawantomy/geomineplan/actions/workflows/ci.yml)
+[![Python 3.10 | 3.12 | 3.13](https://img.shields.io/badge/python-3.10%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/herawantomy/geomineplan?label=release)](https://github.com/herawantomy/geomineplan/releases)
+
+Drag the pit floor, a wall, a stope or a tunnel (decline, drive, shaft) in 3D and the tonnes, the money (margin
+and EBITDA) and a **red / yellow / green** flag on every wall and tunnel leg update straight away. Find the best
+pit with an exact optimiser, turn a shell into a benched design with roads, and take any pit into your mine
+planning package as a `.tridb`, DXF or OBJ wireframe.
+
+**Why GeoMinePlan**
+
+- **Fast what-if:** every drag re-evaluates the pit in well under a second; undo / redo up to 50 steps.
+- **Exact optimiser:** the maximum-value pit is solved exactly as a minimum cut (the same problem as
+  Lerchs-Grossmann and pseudoflow), with nested shells by revenue factor.
+- **Checked against a real study:** on a gold feasibility study the shells reproduced the study's profit curve
+  within 2 %, and the design built from a shell matched the study's design pit within 3 % in ore, grade and waste
+  (the study's data is private and not in this repository).
+- **Your data, offline:** open your own block model (CSV or `.DAT`) and topography (CSV or `.tridb`) in the
+  browser; the app runs on `127.0.0.1` with a bundled three.js and no internet calls.
 
 - **Is it safe?** Every wall is checked against its geotechnical domain: batter (face) angle, inter-ramp angle,
   overall slope and berm width. Floor width and ramp grade and width are checked against the fleet.
@@ -10,12 +30,15 @@ in 3D and the tonnes, the money and a **red / yellow / green** flag on every wal
 - **Quick to try.** It runs on its own (numpy, pandas, scipy, shapely; numba makes the pit optimiser fast). The 3D page uses a bundled copy of
   three.js, so it works offline.
 
-Maintainer: Tomy Herawan. MIT licence.
+Maintainer: Tomy Hidayat Herawan. MIT licence. See [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+and [SECURITY.md](SECURITY.md).
 
 ## Install and run
 
 ```bash
-pip install -e .
+pip install git+https://github.com/herawantomy/geomineplan.git    # or the wheel from the Releases page
+# from a clone: pip install -e .
+geomineplan --version
 geomineplan app            # opens the demo in the browser (http://127.0.0.1:8570); writes it to Input/demo first
 geomineplan check          # demo in the terminal + report files in Output/
 geomineplan stopes         # stopes and development below the demo pit + report files in Output/

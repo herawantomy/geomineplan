@@ -14,7 +14,7 @@ from .optimize import floor_from_shell, max_closure, nested_pits
 from .project import Project, demo_project, load_project
 from .stope import Stope, StopeConfig, StopeEvaluation, evaluate_stopes, mathews, seed_stopes
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 __all__ = ["Commodity", "DevConfig", "DevEvaluation", "Evaluation", "Item", "Profile", "evaluate_development",
            "seed_development", "GeotechDomain", "Grid", "PitDesign", "PlanConfig", "Project", "Sector",
            "Stope", "StopeConfig", "StopeEvaluation", "build_pit_surface", "demo_project", "evaluate",

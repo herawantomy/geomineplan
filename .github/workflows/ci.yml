@@ -1,14 +1,91 @@
-name: ci
-on: [push, pull_request]
+# Checks run on every push and pull request. A release is only tagged when all jobs are green.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  lint:
+    name: Lint and dependency audit
     runs-on: ubuntu-latest
-    strategy:
-      matrix: {python: ["3.10", "3.12", "3.13"]}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "${{ matrix.python }}"}
-      - run: pip install -e .[dev]
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
       - run: ruff check src tests
-      - run: pytest -q
+      - name: Known vulnerabilities in the dependencies (pip-audit)
+        run: pip-audit --skip-editable --progress-spinner off
+
+  secrets:
+    name: Secret scan (every commit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks over the whole history
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q --cov=geomineplan --cov-report=term-missing
+
+  package:
+    name: Build and clean install (Windows)
+    runs-on: windows-latest
+    needs: [lint, test, secrets]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --upgrade pip build twine
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - name: Install the wheel in a fresh environment and run the demo (no source tree on the path)
+        shell: pwsh
+        run: |
+          python -m venv $env:RUNNER_TEMP\gp
+          $py = "$env:RUNNER_TEMP\gp\Scripts\python.exe"
+          & $py -m pip install (Get-ChildItem dist\*.whl | Select-Object -First 1).FullName
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location $env:RUNNER_TEMP
+          & "$env:RUNNER_TEMP\gp\Scripts\geomineplan.exe" --version
+          if ($LASTEXITCODE) { exit 1 }
+          & "$env:RUNNER_TEMP\gp\Scripts\geomineplan.exe" check --output "$env:RUNNER_TEMP\out"
+          if ($LASTEXITCODE) { exit 1 }
+          & $py -c "import geomineplan.app, pathlib; s = pathlib.Path(geomineplan.app.__file__).parent / 'static'; assert (s / 'index.html').exists() and (s / 'vendor' / 'three.module.min.js').exists()"
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/

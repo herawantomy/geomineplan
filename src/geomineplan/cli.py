@@ -13,7 +13,10 @@ def _project(path: str | None):
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="geomineplan", description="Interactive open-pit and stope design check.")
+    from . import __version__
+
+    ap = argparse.ArgumentParser(prog="geomineplan", description="Interactive open-pit and underground mine design.")
+    ap.add_argument("--version", action="version", version=f"geomineplan {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("app", help="open the 3D drag-and-edit app")
     a.add_argument("project", nargs="?", default="demo", help="project YAML, or 'demo' (written to <projects>/demo)")
