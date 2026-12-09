@@ -104,6 +104,9 @@ plan:
   mining_cost_waste: 2.5
   processing_cost: 18
   ga_cost: 4
+  royalty: 0                     # fraction of revenue (0.05 = 5 %); default 0
+  other_cost_ore: 0              # any other cost per tonne of ore; default 0
+  fixed_cost: 0                  # fixed operating cost for the whole plan; default 0
 design:
   floor: [[540, 520], [660, 520], [680, 600], [660, 690], [540, 690]]
   floor_rl: 300
@@ -123,7 +126,12 @@ design:
    A block is ore when its net revenue per tonne pays processing and G&A (the marginal cut-off), after dilution
    and mining recovery.
 3. **Money.** Revenue = metal x price x recovery x (1 - selling cost). Mining cost per tonne grows with depth
-   (`mining_cost_per_bench`).
+   (`mining_cost_per_bench`). **EBITDA** = revenue - royalty - mining - processing - G&A - other ore cost - fixed
+   opex, undiscounted, with no capital, depreciation, interest or tax. Royalty and other ore cost also raise the
+   cut-off (a block is ore when its revenue after royalty pays processing + G&A + other cost); fixed opex does
+   not change the pit. Royalty, other ore cost and fixed opex are 0 unless set (Price & cost panel or `plan:`).
+   On the underground page drawn development (decline, drives, raises) counts as capital: it is shown after
+   EBITDA, not in it.
 4. **Flags.** Each floor edge is one wall. Safety: an angle within `tolerance_deg` below its limit is yellow and
    above the limit is red; a berm narrower than the minimum is yellow (up to `tolerance_berm`) or red.
    Productivity: the cash margin of the ground behind that wall; within `margin_yellow` of break-even is yellow,

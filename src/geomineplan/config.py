@@ -68,6 +68,9 @@ class PlanConfig:
         mining_cost_per_bench: extra mining cost per tonne for every bench below the crest (haulage).
         processing_cost: processing cost per tonne of ore.
         ga_cost: general and administration cost per tonne of ore.
+        royalty: royalty (and any other revenue-based levy) as a fraction of revenue after selling cost, 0-1.
+        other_cost_ore: any other operating cost per tonne of ore (e.g. ore haulage to the plant, tailings).
+        fixed_cost: fixed operating cost for the whole pit / plan (not per tonne), counted in EBITDA only.
         dilution: mining dilution, fraction added to ore tonnes at zero grade.
         mining_recovery: fraction of ore recovered by mining.
         truck_width: haul truck operating width (m).
@@ -92,6 +95,9 @@ class PlanConfig:
     mining_cost_per_bench: float = 0.03
     processing_cost: float = 18.0
     ga_cost: float = 4.0
+    royalty: float = 0.0
+    other_cost_ore: float = 0.0
+    fixed_cost: float = 0.0
     dilution: float = 0.05
     mining_recovery: float = 0.95
     truck_width: float = 6.0
@@ -101,6 +107,10 @@ class PlanConfig:
     tolerance_berm: float = 0.10
     margin_yellow: float = 0.10
     currency: str = "USD"
+
+    def ore_cost(self) -> float:
+        """Cost per tonne of ore that the ore must pay to be ore: processing + G&A + other ore cost."""
+        return float(self.processing_cost + self.ga_cost + self.other_cost_ore)
 
     def domain(self, name: Any) -> GeotechDomain:
         """Allowable geometry for a domain name (``"default"`` if unknown)."""
@@ -129,6 +139,8 @@ def config_from_dict(d: dict[str, Any]) -> PlanConfig:
     for c in cfg.commodities:
         if c.unit not in ("g/t", "%"):
             raise ValueError(f"commodity {c.column}: unit must be 'g/t' or '%', got {c.unit!r}")
+    if not 0.0 <= float(cfg.royalty) < 1.0:
+        raise ValueError("royalty must be a fraction from 0 to below 1 (e.g. 0.05 for 5 %)")
     if cfg.block_model_type not in ("full", "ore_only"):
         raise ValueError("block_model_type must be 'full' or 'ore_only'")
     return cfg

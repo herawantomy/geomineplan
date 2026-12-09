@@ -416,7 +416,7 @@ def cell_values(m: OptModel, cfg: PlanConfig, rf: float = 1.0) -> dict[str, np.n
     n = m.size
     s = m.sub
     rev_t = s.revenue_t.to_numpy() * rf
-    is_ore = rev_t > (cfg.processing_cost + cfg.ga_cost)
+    is_ore = rev_t > cfg.ore_cost()
     t = s.tonnes.to_numpy()
     ore_t_sub = np.where(is_ore, t * cfg.mining_recovery * (1 + cfg.dilution), 0.0)
     ore_mined = np.where(is_ore, t * cfg.mining_recovery, 0.0)
@@ -430,7 +430,7 @@ def cell_values(m: OptModel, cfg: PlanConfig, rf: float = 1.0) -> dict[str, np.n
         out[f"metal_{c.column}"] = np.bincount(s.cell, ore_t_sub * g, minlength=n)
     mining = ore_t * cfg.mining_cost_ore + waste_t * cfg.mining_cost_waste
     mining += (ore_t + waste_t) * cfg.mining_cost_per_bench * m.depth_benches
-    out["cost"] = ore_t * (cfg.processing_cost + cfg.ga_cost) + mining
+    out["cost"] = ore_t * cfg.ore_cost() + mining
     out["value"] = revenue - out["cost"]
     return out
 
@@ -495,6 +495,7 @@ def pit_totals(mask: np.ndarray, vals: dict[str, np.ndarray], base: dict[str, np
         out[f"metal_{c.column}"] = metal / 31.1035 if c.unit == "g/t" else metal / 100.0
     out["value_at_rf"] = float(vals["value"][mask].sum())
     out["value_base_price"] = float(base["value"][mask].sum())  # ore/waste decided at the shell's rf, base price cash
+    out["ebitda"] = out["value_base_price"] - cfg.fixed_cost      # EBITDA at the base price (fixed opex taken off)
     return out
 
 
@@ -576,7 +577,7 @@ def classify_blocks(blocks: pd.DataFrame, m: OptModel, mask: np.ndarray, cfg: Pl
         out[blocks[exclude_mined].to_numpy(float) >= 0.5] = "MINED"
     s = m.sub
     inside = mask[s.cell.to_numpy()]
-    ore = s.revenue_t.to_numpy() * rf > (cfg.processing_cost + cfg.ga_cost)
+    ore = s.revenue_t.to_numpy() * rf > cfg.ore_cost()
     out.loc[s.row.to_numpy()[inside & ore]] = "ORE"
     out.loc[s.row.to_numpy()[inside & ~ore]] = "WASTE"
     return out

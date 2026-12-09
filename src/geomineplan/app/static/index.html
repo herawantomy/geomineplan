@@ -60,6 +60,9 @@
   <div class="row"><label>Mining waste /t</label><input type="range" id="mining_cost_waste" min="0" max="10" step="0.05"><input type="number" id="mining_cost_waste_n" step="0.05"></div>
   <div class="row"><label>Processing /t</label><input type="range" id="processing_cost" min="0" max="80" step="0.1"><input type="number" id="processing_cost_n" step="0.1"></div>
   <div class="row"><label>G&amp;A /t ore</label><input type="range" id="ga_cost" min="0" max="20" step="0.05"><input type="number" id="ga_cost_n" step="0.05"></div>
+  <div class="row" title="Royalty and any other levy on revenue, as a fraction (0.05 = 5 %); it also raises the cut-off"><label>Royalty (0-1)</label><input type="range" id="royalty" min="0" max="0.3" step="0.0025"><input type="number" id="royalty_n" step="0.0025" min="0" max="0.99"></div>
+  <div class="row" title="Any other operating cost per tonne of ore (ore haulage, tailings ...); it also raises the cut-off"><label>Other /t ore</label><input type="range" id="other_cost_ore" min="0" max="50" step="0.05"><input type="number" id="other_cost_ore_n" step="0.05"></div>
+  <div class="row" title="Fixed operating cost for the whole plan (not per tonne): counted in EBITDA only, does not change the pit or the cut-off"><label>Fixed opex total</label><input type="range" id="fixed_cost" min="0" max="500000000" step="100000"><input type="number" id="fixed_cost_n" step="100000" min="0"></div>
 
   <h2>Optimise pit</h2>
   <div class="hint">Finds the best pit for the price and costs above (exact min-cut, nested shells by revenue factor).

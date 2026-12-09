@@ -125,10 +125,10 @@ def auto_design(blocks: pd.DataFrame, topo: Grid, cfg, name: str = "start") -> P
     from .evaluate import revenue_per_tonne
 
     rev = pd.Series(np.asarray(revenue_per_tonne(blocks, cfg), float), index=blocks.index)
-    ore = blocks[rev > cfg.processing_cost + cfg.ga_cost]
+    ore = blocks[rev > cfg.ore_cost()]
     if len(ore) < 5:
         ore = blocks.loc[rev.nlargest(max(5, len(blocks) // 50)).index]
-    w = (rev.loc[ore.index] - cfg.processing_cost - cfg.ga_cost).clip(lower=0).to_numpy() + 1e-9
+    w = (rev.loc[ore.index] - cfg.ore_cost()).clip(lower=0).to_numpy() + 1e-9
     cx, cy = np.average(ore.x, weights=w), np.average(ore.y, weights=w)
     ground = np.nanmedian(topo.sample(ore.x.to_numpy(float), ore.y.to_numpy(float)))
     if not np.isfinite(ground):
@@ -158,7 +158,8 @@ def _plan_dict(grade: str, unit: str, price: float, recovery: float, model_type:
                          "selling_cost": 0.02}],
         "geotech": {"default": {"batter_max": 75, "ira_max": 55, "overall_max": 50, "berm_min": 6}},
         "mining_cost_ore": 3.0, "mining_cost_waste": 2.5, "mining_cost_per_bench": 0.03,
-        "processing_cost": 18.0, "ga_cost": 4.0, "dilution": 0.05, "mining_recovery": 0.95,
+        "processing_cost": 18.0, "ga_cost": 4.0, "royalty": 0.0, "other_cost_ore": 0.0, "fixed_cost": 0.0,
+        "dilution": 0.05, "mining_recovery": 0.95,
         "truck_width": 6.0, "min_mining_width": 30.0, "ramp_grade_max": 10.0, "currency": "USD",
     }
 

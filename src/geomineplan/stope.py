@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from .config import PlanConfig
-from .evaluate import OZ, STATUS_ORDER, margin_status, revenue_per_tonne
+from .evaluate import OZ, STATUS_ORDER, ebitda_lines, margin_status, revenue_per_tonne, split_royalty
 from .grid import Grid
 
 SURFACES = ("hw", "fw", "end", "back")
@@ -348,7 +348,7 @@ def evaluate_stopes(stopes: list[Stope], blocks: pd.DataFrame, cfg: PlanConfig, 
         revenue = mat["rev_all"] * rec
         dev_m = st.length * ug.drives_per_stope + ug.access_m_per_stope
         cost_stoping = mined_t * ug.stoping_cost
-        cost_proc = mined_t * (cfg.processing_cost + cfg.ga_cost)
+        cost_proc = mined_t * cfg.ore_cost()
         cost_dev = dev_m * ug.dev_cost_per_m
         cost_fill = mat["volume_mined_m3"] * ug.backfill_cost_m3
         cost = cost_stoping + cost_proc + cost_dev + cost_fill
@@ -399,7 +399,9 @@ def evaluate_stopes(stopes: list[Stope], blocks: pd.DataFrame, cfg: PlanConfig, 
         "metal_unit": "oz" if main.unit == "g/t" else "t",
         "ore_t": float(df.ore_t.sum()) if len(df) else 0.0, "waste_t": float(df.waste_t.sum()) if len(df) else 0.0,
         "dev_m": float(df.dev_m.sum()) if len(df) else 0.0,
-        "revenue": rev, "cost": cost, "margin": rev - cost, "currency": cfg.currency,
+        "revenue": split_royalty(rev, cfg)[0], "royalty": split_royalty(rev, cfg)[1], "cost": cost, "margin": rev - cost,
+        **ebitda_lines(rev - cost, split_royalty(rev, cfg)[0], cfg),   # drawn development is capital, not in EBITDA
+        "currency": cfg.currency,
         "cost_per_t": cost / tot_t if tot_t > 0 else None,
         "red": int((df.status == "red").sum()) if len(df) else 0,
         "yellow": int((df.status == "yellow").sum()) if len(df) else 0,
@@ -428,7 +430,7 @@ def seed_stopes(blocks: pd.DataFrame, cfg: PlanConfig, ug: StopeConfig, topo: Gr
         b = b[b["mined"] < 0.5]
     top = surface_above(topo, pit)
     zs = top.sample(b.x.to_numpy(), b.y.to_numpy())
-    cut = ug.stoping_cost + cfg.processing_cost + cfg.ga_cost
+    cut = ug.stoping_cost + cfg.ore_cost()
     rev = revenue_per_tonne(b, cfg)
     t = (b.dx * b.dy * b.dz).to_numpy(float) * b[cfg.density_column].to_numpy(float)
     ok = np.isfinite(zs) & (b.z.to_numpy() < zs - ug.crown_pillar_min - 2) & (rev > cut) & (t > 0)

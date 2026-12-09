@@ -51,7 +51,8 @@ from .projects import ProjectsMixin
 
 STATIC = Path(__file__).parent / "static"
 STATUS_CODE = {"green": 2, "yellow": 3, "red": 4}
-EDITABLE = ("mining_cost_ore", "mining_cost_waste", "processing_cost", "ga_cost", "dilution", "mining_recovery",
+EDITABLE = ("mining_cost_ore", "mining_cost_waste", "processing_cost", "ga_cost", "royalty", "other_cost_ore",
+            "fixed_cost", "dilution", "mining_recovery",
             "min_mining_width", "truck_width", "ramp_grade_max")
 MAX_DISPLAY = 260          # display grid cells per side
 MAX_DETAIL = 300_000       # cells in the fine pit window sent with every evaluation (full model resolution if it fits)
@@ -59,7 +60,7 @@ DETAIL_PAD = 15.0          # m of ground shown around the pit in the fine window
 MAX_ORE_POINTS = 25000
 UG_EDITABLE = ("stoping_cost", "dev_cost_per_m", "backfill_cost_m3", "elos_hw", "elos_fw", "q_prime",
                "crown_pillar_min", "pillar_min", "min_width", "level_interval")
-UG_PLAN = ("processing_cost", "ga_cost", "mining_recovery")
+UG_PLAN = ("processing_cost", "ga_cost", "royalty", "other_cost_ore", "fixed_cost", "mining_recovery")
 DEV_EDITABLE = ("max_ramp_grade", "max_drive_grade", "min_turn_radius", "truck_width", "truck_height",
                 "ramp_standoff", "shaft_standoff", "shaft_cost_per_m")
 
@@ -267,7 +268,7 @@ class AppState(OptimiseMixin, ProjectsMixin):
         cfg = p.config
         main = cfg.commodities[0]
         rev = revenue_per_tonne(b, cfg)
-        ore = b[rev > cfg.processing_cost + cfg.ga_cost]
+        ore = b[rev > cfg.ore_cost()]
         if "mined" in ore.columns:
             ore = ore[ore["mined"] < 0.5]
         if len(ore) > MAX_ORE_POINTS:
@@ -558,7 +559,7 @@ class AppState(OptimiseMixin, ProjectsMixin):
             b = b[b["mined"] < 0.5]
         rev = revenue_per_tonne(b, cfg)
         zs = top.sample(b.x.to_numpy(), b.y.to_numpy())
-        ore = b[(rev > cfg.processing_cost + cfg.ga_cost) & (b.z.to_numpy() < np.nan_to_num(zs, nan=np.inf))]
+        ore = b[(rev > cfg.ore_cost()) & (b.z.to_numpy() < np.nan_to_num(zs, nan=np.inf))]
         if len(ore) > MAX_ORE_POINTS * 2:
             ore = ore.sample(MAX_ORE_POINTS * 2, random_state=1)
         return json_safe({

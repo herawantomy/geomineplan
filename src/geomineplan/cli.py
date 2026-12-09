@@ -104,8 +104,9 @@ def main(argv: list[str] | None = None) -> int:
             print(ev.stopes[["stope", "mined_t", "grade", "dilution_pct", "margin", "safety", "economics", "status"]]
                   .round(2).to_string(index=False))
         print(dv.items[["item", "kind", "length_m", "cost", "status"]].round(1).to_string(index=False))
-        print(f"development {dv.summary['total_m']:,.0f} m, net cost {dv.summary['net_cost']:,.0f}; "
-              f"project margin {ev.summary['margin'] - dv.summary['net_cost']:,.0f} {proj.config.currency}")
+        print(f"EBITDA {ev.summary['ebitda']:,.0f} {proj.config.currency}; development (capital) "
+              f"{dv.summary['total_m']:,.0f} m, net cost {dv.summary['net_cost']:,.0f}; after development "
+              f"{ev.summary['ebitda'] - dv.summary['net_cost']:,.0f} {proj.config.currency}")
         paths = export_stopes(ev, stopes, args.output, f"{proj.design.name}_stopes")
         if items:
             paths += export_development(dv, items, proj.dev_config, args.output, f"{proj.design.name}_stopes")

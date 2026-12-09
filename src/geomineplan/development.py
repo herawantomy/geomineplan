@@ -328,10 +328,10 @@ def evaluate_development(items: list[Item], cfg: PlanConfig, dev: DevConfig, blo
             if len(hit):
                 dens = lookup.b[cfg.density_column].to_numpy(float)[hit]
                 t = step * prof.area * dens
-                pays = rev_t_all[hit] > cfg.processing_cost + cfg.ga_cost
+                pays = rev_t_all[hit] > cfg.ore_cost()
                 ore_t = float((t * pays).sum())
                 metal = float((t * pays * lookup.b[main.column].to_numpy(float)[hit]).sum())
-                credit = float((t * pays * (rev_t_all[hit] - cfg.processing_cost - cfg.ga_cost)).sum())
+                credit = float((t * pays * (rev_t_all[hit] - cfg.ore_cost())).sum())
         rock_t = vol * cfg.waste_density
         cost = (abs(path[0, 2] - path[-1, 2]) * prof.cost_per_m) if it.kind == "shaft" else length * prof.cost_per_m
         # checks

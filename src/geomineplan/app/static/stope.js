@@ -15,7 +15,8 @@ const PAL = { grassLo: hex(0x5cbf3a), grassHi: hex(0x9be04f), sand: hex(0xe2b072
 const STATUS_HEX = { green: 0x48d16a, yellow: 0xffc93c, red: 0xff5a4a };
 const UG_KEYS = ["stoping_cost", "dev_cost_per_m", "backfill_cost_m3", "elos_hw", "elos_fw", "q_prime",
   "crown_pillar_min", "pillar_min", "min_width", "level_interval"];
-const PLAN_KEYS = ["commodity_price", "commodity_recovery", "processing_cost", "ga_cost", "mining_recovery"];
+const PLAN_KEYS = ["commodity_price", "commodity_recovery", "processing_cost", "ga_cost", "royalty", "other_cost_ore", "fixed_cost",
+  "mining_recovery"];
 const STOPE_KEYS = ["strike", "dip", "length", "height", "width", "z"];
 
 let INIT, stopes, initialStopes, plan, ug, zRef = 0, sel = 0, lastRes = null;
@@ -402,13 +403,15 @@ function show(res) {
   stopes.forEach((_, i) => drawStope(i));
   const s = res.summary, ds = res.dev.summary;
   const worst = [s.overall_status, ds.overall_status].sort((a, b) => ["green", "yellow", "red"].indexOf(b) - ["green", "yellow", "red"].indexOf(a))[0];
-  $("smargin").innerHTML = `${chip(worst)} project margin ${cur()} ${money(s.margin - ds.net_cost)}`;
-  $("sline").textContent = `${s.stopes} stopes ${cur()} ${money(s.margin)} · development ${fx(ds.total_m, 0)} m ${cur()} ${money(ds.net_cost)} · `
+  $("smargin").innerHTML = `${chip(worst)} EBITDA ${cur()} ${money(s.ebitda)} · after development ${cur()} ${money(s.ebitda - ds.net_cost)}`;
+  $("sline").textContent = `${s.stopes} stopes · development ${fx(ds.total_m, 0)} m ${cur()} ${money(ds.net_cost)} (capital, not in EBITDA) · `
     + `${tonnes(s.mined_t)} @ ${fx(s.grade, 2)} ${s.grade_unit} · stopes ${s.red} red / ${s.yellow} yellow / ${s.green} green`;
   const dil = s.mined_t > 0 ? (100 * s.waste_t) / s.mined_t : 0;
   const k = [["Mined", tonnes(s.mined_t)], ["Grade", `${fx(s.grade, 2)} ${s.grade_unit}`], ["Metal", `${money(s.metal)} ${s.metal_unit}`],
     ["Dilution", `${fx(dil, 0)} %`], ["Development", `${fx(s.dev_m, 0)} m`], ["Cost / t", `${cur()} ${fx(s.cost_per_t, 0)}`],
-    ["Revenue", `${cur()} ${money(s.revenue)}`], ["Total cost", `${cur()} ${money(s.cost)}`], ["Margin", `${cur()} ${money(s.margin)}`]];
+    ["Revenue", `${cur()} ${money(s.revenue)}`], ["Royalty", `${cur()} ${money(s.royalty)}`], ["Operating cost", `${cur()} ${money(s.cost)}`],
+    ["Fixed opex", `${cur()} ${money(s.fixed_cost)}`], ["EBITDA", `${cur()} ${money(s.ebitda)}`], ["EBITDA margin", `${fx(s.ebitda_margin_pct, 0)} %`],
+    ["Development (capital)", `${cur()} ${money(ds.net_cost)}`], ["After development", `${cur()} ${money(s.ebitda - ds.net_cost)}`]];
   $("kpis").innerHTML = k.map(([a, b]) => `<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
   $("stopes").innerHTML = "<tr><th>Stope</th><th>Tonnes</th><th>Grade</th><th>Dil.</th><th>Margin</th><th>Status</th></tr>"
     + res.stopes.map((r, i) => `<tr class="wallrow${i === sel ? " sel" : ""}" data-i="${i}" title="safety ${r.safety}, economics ${r.economics} · crown ${fx(r.crown_m)} m · pillar ${fx(r.pillar_m)} m">`
