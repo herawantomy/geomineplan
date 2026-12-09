@@ -7,7 +7,7 @@ in 3D and the tonnes, the money and a **red / yellow / green** flag on every wal
   overall slope and berm width. Floor width and ramp grade and width are checked against the fleet.
 - **Does it pay?** Ore and waste tonnes, grade, metal, revenue, mining, processing and G&A cost, margin and strip
   ratio, for the whole pit, for every bench and for the ground behind every wall.
-- **Quick to try.** It runs on its own (numpy, pandas, scipy, shapely). The 3D page uses a bundled copy of
+- **Quick to try.** It runs on its own (numpy, pandas, scipy, shapely; numba makes the pit optimiser fast). The 3D page uses a bundled copy of
   three.js, so it works offline.
 
 Maintainer: Tomy Herawan. MIT licence.
