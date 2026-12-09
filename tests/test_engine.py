@@ -197,3 +197,18 @@ def test_spiral_road_reach_and_grade_on_long_pit():
     oky = r[1:, :] & r[:-1, :] & (dzy < 3) & ((gx[1:, :] > 500) | (gx[1:, :] < 300)) & (gy[1:, :] > 382) & (gy[1:, :] < 418)
     assert np.median(dzx[okx]) / 5 * 100 == pytest.approx(10.0, abs=0.5)   # long walls
     assert np.median(dzy[oky]) / 5 * 100 == pytest.approx(10.0, abs=0.5)   # short ends
+
+
+def test_export_all_writes_tridb(tmp_path):
+    from geomineplan.evaluate import evaluate
+    from geomineplan.export import export_all
+    from geomineplan.io import read_tridb
+    from geomineplan.project import demo_project
+
+    p = demo_project()
+    ev = evaluate(p.design, p.topo, p.blocks, p.config)
+    paths = export_all(ev, tmp_path, "t", p.topo)
+    tri = [q for q in paths if q.suffix == ".tridb"]
+    assert len(tri) == 1
+    m = next(iter(read_tridb(tri[0]).values()))
+    assert len(m.triangles) > 100

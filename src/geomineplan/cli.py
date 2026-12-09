@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     for k, v in ev.summary.items():
         print(f"{k:>16}: {v:,.2f}" if isinstance(v, float) else f"{k:>16}: {v}")
     print(ev.walls[["wall", "azimuth", "ira", "overall", "margin", "safety", "productivity", "status"]].round(1).to_string(index=False))
-    for p in export_all(ev, args.output, proj.design.name):
+    for p in export_all(ev, args.output, proj.design.name, proj.topo):
         print("wrote", p)
     return 0
 

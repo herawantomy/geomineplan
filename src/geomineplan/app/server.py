@@ -609,7 +609,7 @@ class AppState(OptimiseMixin, ProjectsMixin):
         design = design_from_dict(body["design"], p.design.name)
         ev = evaluate(design, p.topo, p.blocks, self.config_with(body.get("plan")))
         stem = f"{datetime.now():%Y%m%d_%H%M%S}_{design.name}"
-        paths = export_all(ev, self.output, stem)
+        paths = export_all(ev, self.output, stem, p.topo)
         return {"saved": [str(x) for x in paths]}
 
 

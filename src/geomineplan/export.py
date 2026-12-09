@@ -12,8 +12,9 @@ from .evaluate import Evaluation
 from .project import design_to_dict, json_safe
 
 
-def export_all(ev: Evaluation, folder: str | Path, stem: str | None = None) -> list[Path]:
-    """Write ``<stem>_report.xlsx``, ``<stem>_design.yaml``, ``<stem>_pit.csv`` and ``<stem>_pit.obj``.
+def export_all(ev: Evaluation, folder: str | Path, stem: str | None = None, topo=None) -> list[Path]:
+    """Write ``<stem>_report.xlsx``, ``<stem>_design.yaml``, ``<stem>_pit.csv``, ``<stem>_pit.obj`` and, with
+    ``topo``, ``<stem>_pit.tridb`` (the pit as a Micromine wireframe: pit cells only, totals as attributes).
 
     Returns:
         The written paths.
@@ -38,6 +39,17 @@ def export_all(ev: Evaluation, folder: str | Path, stem: str | None = None) -> l
     p = folder / f"{stem}_pit.obj"
     write_obj(ev.pit, p)
     out.append(p)
+    if topo is not None:
+        from .io import write_tridb
+        from .optimize import shell_mesh
+
+        verts, tris = shell_mesh(ev.pit, topo)
+        if len(tris):
+            s = ev.summary
+            attrs = {k: f"{s[k]:.4g}" if isinstance(s[k], float) else str(s[k]) for k in
+                     ("floor_rl", "ore_t", "grade", "waste_t", "strip_ratio", "margin", "ebitda") if k in s}
+            out.append(write_tridb(folder / f"{stem}_pit.tridb", [(f"Pit design {stem}", verts, tris, attrs)],
+                                   code=stem[:60]))
     return out
 
 

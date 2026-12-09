@@ -57,7 +57,7 @@ In the app:
 | click a small grey ball | adds a corner in the middle of that edge |
 | right-click a white ball | removes that corner |
 | sliders | bench height, batter, berm, ramp, price, recovery, costs |
-| Save design + report | writes the design YAML, an Excel report, the pit surface CSV and an OBJ mesh |
+| Save design + report | writes the design YAML, an Excel report, the pit surface CSV, an OBJ mesh and a `.tridb` wireframe (opens in Micromine) |
 | Undo / Redo, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | steps back and forward through the last 50 changes, on both pages; one slider drag or one handle drag is one step |
 | click a wall (or its marker) | picks it; drag the orange double arrow to push the whole wall out or pull it in (0.5 m steps) |
 | drag the gold ball on the floor | sets where the spiral ramp road reaches the floor; "Ramp turns" = clockwise or anticlockwise |
