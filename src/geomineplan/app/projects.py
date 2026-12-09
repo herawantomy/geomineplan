@@ -1,0 +1,92 @@
+"""Open / new project from the app: upload a block model and a topography, build the project, switch to it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from ..newproject import (
+    BLOCK_SUFFIXES,
+    TOPO_SUFFIXES,
+    create_project,
+    inspect_blocks,
+    list_projects,
+    safe_name,
+    write_demo,
+)
+from ..project import load_project
+
+UPLOADS = "_uploads"
+CHUNK = 1 << 20
+
+
+class ProjectsMixin:
+    """Needs ``self.root`` (projects folder), ``self.project_file`` and ``self.switch(project, file)``."""
+
+    root: Path
+
+    def projects_payload(self) -> dict[str, Any]:
+        cur = None
+        if self.project_file is not None:
+            try:
+                cur = str(Path(self.project_file).resolve().relative_to(self.root.resolve())).replace("\\", "/")
+            except ValueError:
+                cur = str(self.project_file)
+        return {"root": str(self.root.resolve()), "projects": list_projects(self.root), "current": cur}
+
+    def open_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        if body.get("demo"):
+            f = write_demo(self.root / "demo")
+        else:
+            f = (self.root / str(body.get("file", ""))).resolve()
+            if self.root.resolve() not in f.parents or not f.is_file():
+                return {"error": "no such project in the projects folder"}
+        self.switch(load_project(f), f)
+        return {"opened": str(f)}
+
+    def upload(self, kind: str, name: str, stream, length: int) -> dict[str, Any]:
+        """Store one uploaded file in ``<root>/_uploads`` and describe it."""
+        ok = BLOCK_SUFFIXES if kind == "blocks" else TOPO_SUFFIXES if kind == "topo" else ()
+        suffix = Path(name).suffix.lower()
+        if suffix not in ok:
+            return {"error": f"{kind}: use a {' or '.join(ok)} file"}
+        folder = self.root / UPLOADS
+        folder.mkdir(parents=True, exist_ok=True)
+        dst = folder / f"{kind}{suffix}"
+        left = length
+        with open(dst, "wb") as fh:
+            while left > 0:
+                buf = stream.read(min(CHUNK, left))
+                if not buf:
+                    break
+                fh.write(buf)
+                left -= len(buf)
+        if left:
+            return {"error": "upload interrupted"}
+        out: dict[str, Any] = {"file": dst.name, "name": Path(name).name, "mb": round(length / 1e6, 1)}
+        if kind == "blocks":
+            out.update(inspect_blocks(dst))
+        return out
+
+    def create_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        up = self.root / UPLOADS
+        blocks = up / Path(str(body.get("blocks", ""))).name
+        if not blocks.is_file():
+            return {"error": "choose a block-model file first"}
+        topo = body.get("topo")
+        topo = up / Path(str(topo)).name if topo else None
+        if topo is not None and not topo.is_file():
+            return {"error": "the topography upload is missing - choose it again"}
+        name = safe_name(body.get("name") or Path(str(body.get("blocks_name", "project"))).stem)
+        folder = self.root / name
+        if (folder / f"project_{name}.yaml").exists():
+            return {"error": f"a project '{name}' already exists - pick another name or open it"}
+        size = body.get("block_size")
+        f = create_project(
+            folder, blocks, topo, grade=str(body["grade"]), unit=str(body.get("unit", "g/t")),
+            price=float(body.get("price", 2300)), recovery=float(body.get("recovery", 0.9)),
+            columns=body.get("columns") or {}, block_size=[float(v) for v in size] if size else None,
+            density=float(body["density"]) if body.get("density") else None,
+            model_type=str(body.get("model_type", "full")), name=name, move=True)
+        self.switch(load_project(f), f)
+        return {"opened": str(f)}

@@ -1,0 +1,16 @@
+# private project data - never commit
+Input/*
+!Input/README.md
+Output/*
+!Output/README.md
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+site/
+.claude/

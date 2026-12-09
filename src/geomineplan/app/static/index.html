@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GeoMinePlan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="./style.css">
+<style>
+  .orow { display:grid; grid-template-columns:128px 1fr 1fr 1fr; gap:5px; align-items:center; margin:3px 0; }
+  .orow input { width:100%; min-width:0; background:#fff; color:var(--text); border:2px solid var(--line);
+                border-radius:8px; padding:2px 4px; font:inherit; }
+  #opt_table tr.optrow { cursor:pointer; } #opt_table tr.optrow:hover td { background:#e6f2ff; }
+  #opt_table td.best { color:#1d8a2e; font-weight:800; }
+  #opt_run:disabled { opacity:.6; cursor:wait; }
+  .cellbtns { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:3px 0; }
+  .cellbtns span { color:var(--mute); font-size:11.5px; width:44px; }
+  .cellbtns button { padding:2px 8px; border-radius:9px; font-size:11.5px; min-width:34px; }
+  .cellbtns button.on { background:linear-gradient(#4aa3ff,#2f7fe0); border-color:#2f7fe0; color:#fff; }
+  .cellbtns button.big { color:#c0392b; border-style:dashed; }
+  #opt_cap { width:auto; margin:0 4px 0 0; } .orow label.capl { display:flex; align-items:center; }
+  #opt_maxit { grid-column: span 2; }
+  #opt_ground { grid-column: span 3; width:100%; background:#fff; color:var(--text); border:2px solid var(--line);
+                border-radius:8px; padding:2px 4px; font:inherit; } #opt_maxit:disabled { opacity:.45; } #opt_table td.capped { color:#c98a00; font-weight:700; }
+  #opt_est { font-weight:600; } #opt_est.warn { color:#c0392b; } #opt_est.ok { color:#1d8a2e; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="status"><div class="sub" id="pname">GeoMinePlan</div>
+  <div class="big" id="smargin">-</div><div id="sline" class="sub">loading...</div>
+  <div class="legend sub" style="margin-top:4px">walls:<span class="green"></span>safe &amp; paying
+    <span class="yellow"></span>marginal<span class="red"></span>unsafe or losing</div></div>
+<div id="busy"></div>
+<div id="undobar"><button id="saveState" class="primary" title="Save the pit, stopes and development into the project file (both pages)">&#128190; Save</button><button id="undo">&#8630; Undo</button><button id="redo">Redo &#8631;</button></div>
+<div id="dragtip"></div>
+<div id="help"><b>Click a wall</b> (or its marker) and drag the <b>orange arrow</b> to push it out / pull it in &middot; Drag <b>white balls</b> to move the floor &middot; drag the <b>blue cone</b> up/down for floor RL &middot;
+  click a <b>small pale-blue ball</b> to add a corner &middot; right-click a corner to remove it &middot; mouse: rotate / pan / zoom &middot; keys: <b>D</b> plan, <b>N</b>/<b>S</b>/<b>E</b>/<b>W</b> look north/south/east/west</div>
+
+<div id="panel">
+  <h1>GeoMinePlan</h1><div class="sub" id="pinfo"></div>
+  <a class="mode" href="./stope.html">Underground stopes &rarr;</a>
+
+  <h2>Design</h2>
+  <div class="row"><label>Floor RL (m)</label><input type="range" id="floor_rl"><input type="number" id="floor_rl_n"></div>
+  <div class="row"><label>Bench height (m)</label><input type="range" id="bench_height" min="5" max="30" step="0.5"><input type="number" id="bench_height_n" step="0.5"></div>
+  <div class="row"><label>Batter angle (&deg;)</label><input type="range" id="batter" min="40" max="90" step="0.5"><input type="number" id="batter_n" step="0.5"></div>
+  <div class="row"><label>Berm width (m)</label><input type="range" id="berm" min="0" max="20" step="0.5"><input type="number" id="berm_n" step="0.5"></div>
+  <div class="row"><label>Ramp width (m)</label><input type="range" id="ramp_width" min="0" max="40" step="0.5"><input type="number" id="ramp_width_n" step="0.5"></div>
+  <div class="row"><label>Ramp grade (%)</label><input type="range" id="ramp_grade" min="4" max="16" step="0.1"><input type="number" id="ramp_grade_n" step="0.1"></div>
+  <div class="row"><label>Ramp turns</label><select id="ramp_dir_sel"><option value="1">clockwise going up</option><option value="-1">anticlockwise going up</option></select><span></span></div>
+  <div class="hint">The ramp is a road cut into the walls (grey). Drag the <b>gold ball</b> on the floor to choose where it reaches the floor; ramp width 0 = no road.</div>
+
+  <h2>Price &amp; cost</h2>
+  <div class="row"><label id="price_lbl">Price</label><input type="range" id="commodity_price"><input type="number" id="commodity_price_n"></div>
+  <div class="row"><label>Recovery</label><input type="range" id="commodity_recovery" min="0.3" max="1" step="0.005"><input type="number" id="commodity_recovery_n" step="0.005"></div>
+  <div class="row"><label>Mining ore /t</label><input type="range" id="mining_cost_ore" min="0" max="15" step="0.05"><input type="number" id="mining_cost_ore_n" step="0.05"></div>
+  <div class="row"><label>Mining waste /t</label><input type="range" id="mining_cost_waste" min="0" max="10" step="0.05"><input type="number" id="mining_cost_waste_n" step="0.05"></div>
+  <div class="row"><label>Processing /t</label><input type="range" id="processing_cost" min="0" max="80" step="0.1"><input type="number" id="processing_cost_n" step="0.1"></div>
+  <div class="row"><label>G&amp;A /t ore</label><input type="range" id="ga_cost" min="0" max="20" step="0.05"><input type="number" id="ga_cost_n" step="0.05"></div>
+
+  <h2>Optimise pit</h2>
+  <div class="hint">Finds the best pit for the price and costs above (exact min-cut, nested shells by revenue factor).
+    Cell = the optimisation block the pit is built from.</div>
+  <div class="orow" title="Optimisation cell size in metres: east-west, north-south, height (usually the bench height)">
+    <label>Cell DX / DY / DZ (m)</label><input type="number" id="opt_dx" min="1" step="1"><input type="number" id="opt_dy" min="1" step="1"><input type="number" id="opt_dz" min="1" step="0.5"></div>
+  <div class="cellbtns" title="Cell size in plan (DX = DY)"><span>Plan</span>
+    <button data-xy="1">1</button><button data-xy="2.5">2.5</button><button data-xy="5">5</button><button data-xy="10">10</button><button data-xy="20">20</button><button data-xy="block">block</button></div>
+  <div class="cellbtns" title="Cell height (DZ)"><span>Height</span>
+    <button data-z="1">1</button><button data-z="2.5">2.5</button><button data-z="5">5</button><button data-z="10">10</button><button data-z="bench">bench</button></div>
+  <div class="hint" id="opt_est"></div>
+  <div class="orow" title="Price x factor: one shell for every factor from, to, step">
+    <label>Revenue factor from / to / step</label><input type="number" id="opt_rf0" min="0.05" step="0.05"><input type="number" id="opt_rf1" min="0.05" step="0.05"><input type="number" id="opt_rfs" min="0.01" step="0.01"></div>
+  <div class="orow" title="Topography the optimiser cuts the pit from. The whole-area grid covers the full model and room for the walls; the pit-area grid is the fine display topography.">
+    <label>Ground</label><select id="opt_ground"></select></div>
+  <div class="orow" title="Overall slope angle the shells respect (crest to toe)">
+    <label>Overall slope (&deg;)</label><input type="number" id="opt_slope" min="10" max="89" step="0.5"><span></span><span></span></div>
+  <div class="orow" title="Stop the solver after this many iterations (one iteration = one augmenting path). Off = solve to the exact best pit. A capped shell still respects the slope but may be worth less.">
+    <label class="capl"><input type="checkbox" id="opt_cap">Cap iterations</label><input type="number" id="opt_maxit" min="1" step="1000"><span class="hint" id="opt_capnote"></span></div>
+  <div class="btns"><button class="primary" id="opt_run">Run optimiser</button><button id="opt_savecfg">Save settings</button></div>
+  <div class="hint" id="opt_info"></div>
+  <table id="opt_table"></table>
+  <div class="btns" id="opt_btns" style="display:none">
+    <button class="primary" id="opt_use">Use shell as start pit</button><button id="opt_show">Hide shell</button><button id="opt_export">Save shells</button>
+    <button id="opt_blocks" title="Colour the block model inside the selected shell: ore gold, waste grey">Ore / waste blocks</button>
+    <button id="opt_wire" title="Write the block model with a pit_class field (ORE / WASTE / OUT / MINED) and the selected shell as grid (CSV) and wireframe (Micromine .tridb, DXF, OBJ)">Save blocks + shell</button></div>
+  <div class="hint" id="opt_cls"></div>
+
+  <h2>Result</h2>
+  <div class="grid2" id="kpis"></div>
+
+  <h2>Walls</h2>
+  <table id="walls"></table>
+
+  <h2>Floor &amp; ramp</h2>
+  <table id="floor"></table>
+
+  <h2>Benches</h2>
+  <table id="benches"></table>
+
+  <div class="btns">
+    <button class="primary" id="save">Save design + report</button>
+    <button id="reset">Reset</button>
+    <button id="toggleOre">Ore blocks</button>
+    <button id="oreMode" title="Ore as centroid dots or as blocks at their real size">Show as blocks</button>
+    <button id="toggleUG">Underground</button>
+    <button id="topView">Top view</button>
+  </div>
+  <div id="msg"></div>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

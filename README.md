@@ -1,0 +1,231 @@
+# GeoMinePlan
+
+Interactive open-pit and underground design check. Drag the pit floor, a stope or a tunnel (decline, drive, shaft)
+in 3D and the tonnes, the money and a **red / yellow / green** flag on every wall and tunnel leg update straight away.
+
+- **Is it safe?** Every wall is checked against its geotechnical domain: batter (face) angle, inter-ramp angle,
+  overall slope and berm width. Floor width and ramp grade and width are checked against the fleet.
+- **Does it pay?** Ore and waste tonnes, grade, metal, revenue, mining, processing and G&A cost, margin and strip
+  ratio, for the whole pit, for every bench and for the ground behind every wall.
+- **Quick to try.** It runs on its own (numpy, pandas, scipy, shapely). The 3D page uses a bundled copy of
+  three.js, so it works offline.
+
+Maintainer: Tomy Herawan. MIT licence.
+
+## Install and run
+
+```bash
+pip install -e .
+geomineplan app            # opens the demo in the browser (http://127.0.0.1:8570); writes it to Input/demo first
+geomineplan check          # demo in the terminal + report files in Output/
+geomineplan stopes         # stopes and development below the demo pit + report files in Output/
+geomineplan demo Input/demo                       # only write the demo project (block model, topography, YAML)
+geomineplan app Input/PIT1/project_PIT1.yaml --output Output/PIT1
+```
+
+The demo is made up: a hill with a gold lens dipping 60 degrees east (`geomineplan/synthetic.py`). No real
+deposit, company or site data is in this repository.
+
+### Your own block model and topography
+
+In the app press **Open** (top bar, both pages):
+
+1. **Projects** lists every project in the projects folder (`Input/` by default, `--projects` to change) and
+   the demo; click one to open it.
+2. **New project from your files**: choose the block model (CSV, one row per block, or a `.DAT` file) and,
+   optionally, the topography (CSV of `x, y, z` grid points, or a `.tridb` surface). The app reads the columns
+   and guesses which is which (`EAST/NORTH/RL`, `SG` for density, grade columns such as `AU`, `CU_PCT`); check
+   them, pick the grade column, unit (g/t or %), price and recovery, and whether the model holds every block or
+   ore blocks only. Block size and density can be typed as numbers when the model has no column for them.
+3. **Create and open** copies the files into `Input/<name>/`, writes `project_<name>.yaml` with your columns and
+   placeholder costs and slope limits, and draws a rough starting pit over the paying blocks. Drag it or run the
+   optimiser, set your own costs and slopes, and press **Save**.
+
+Without a topography file the ground is the top of the block model (only right for a full model). The same from
+the command line:
+
+```bash
+geomineplan new Input/PIT1 --blocks bm.csv --topo topo.csv --grade AU --unit g/t --price 2300     --column x=EAST --column y=NORTH --column z=RL --column density=SG --block-size 10 10 5
+```
+
+In the app:
+
+| Action | What happens |
+|---|---|
+| drag a white ball | moves that floor corner |
+| drag the blue cone up or down | changes the floor RL |
+| click a small grey ball | adds a corner in the middle of that edge |
+| right-click a white ball | removes that corner |
+| sliders | bench height, batter, berm, ramp, price, recovery, costs |
+| Save design + report | writes the design YAML, an Excel report, the pit surface CSV and an OBJ mesh |
+| Undo / Redo, Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | steps back and forward through the last 50 changes, on both pages; one slider drag or one handle drag is one step |
+| click a wall (or its marker) | picks it; drag the orange double arrow to push the whole wall out or pull it in (0.5 m steps) |
+| drag the gold ball on the floor | sets where the spiral ramp road reaches the floor; "Ramp turns" = clockwise or anticlockwise |
+| Open (top bar, both pages) | opens another project or the demo, or makes a new project from your block model and topography files |
+| Save (top bar, both pages) | writes the pit, stopes, development and edited settings into the project YAML (comments kept); every Save is also kept in `saves/` with its time, and **Load** opens any of them |
+| Ore blocks / Show as blocks | ore as centroid dots or as blocks at their own size |
+| Underground | shows the stopes and tunnels under the pit; the pit checks the crown pillar to them |
+
+Camera (both pages): wheel zooms toward the pointer, double-click a spot to turn around it, right drag or Shift +
+left drag pans; view bar and keys **D** plan, **N / S / E / W** look north / south / east / west, **H** start view,
+**+ / −** zoom.
+
+**Ramp road.** With a ramp width and no ramp sectors, the pit gets a spiral road cut into the walls: it leaves the
+floor at the gold ball, climbs at the ramp grade lap after lap to the crest, and the benches above each crossing move
+out by the road width, so tonnes, waste, money and the overall wall angles include it.
+
+## Folders
+
+```
+Input/<PROJECT>/   topography, block model, project YAML   (git-ignored)
+Output/<PROJECT>/  saved designs and reports               (git-ignored)
+src/geomineplan/   the package
+```
+
+## Project file
+
+```yaml
+name: Pit 1
+inputs:
+  topography: topography.csv     # x, y, z grid points, or a .tridb surface (topography_name, cell)
+  blocks: block_model.csv        # x, y, z, dx, dy, dz, density, grades; or a Micromine .DAT
+  columns: {au: AU_FIN}          # optional renames {standard: yours}
+  block_size: [10, 10, 5]        # optional, when the model has no dx, dy, dz columns
+  density: 2.7                   # optional, when the model has no density column
+plan:
+  block_model_type: full         # full (ore + waste blocks) or ore_only (waste = pit volume minus ore)
+  geotech:
+    default: {batter_max: 75, ira_max: 55, overall_max: 50, berm_min: 6}
+    weathered: {batter_max: 60, ira_max: 40, overall_max: 38, berm_min: 8}
+  domain_column: domain          # block column naming the geotechnical domain
+  commodities:
+    - {column: au, unit: g/t, price: 2300, recovery: 0.9, selling_cost: 0.02}
+  mining_cost_ore: 3.0           # per tonne
+  mining_cost_waste: 2.5
+  processing_cost: 18
+  ga_cost: 4
+design:
+  floor: [[540, 520], [660, 520], [680, 600], [660, 690], [540, 690]]
+  floor_rl: 300
+  bench_height: 10
+  batter: 70
+  berm: 6
+  ramp_width: 20
+  ramp_grade: 10
+```
+
+## How it works
+
+1. **Walls.** Every cell outside the floor polygon gets its distance to the floor and the outward direction.
+   One bench takes `H / tan(batter) + berm` metres horizontally, so the wall rises bench by bench until it meets
+   the topography. Sectors can give different batters and berms by direction.
+2. **Tonnes.** Each block counts the part of its height between the pit surface and the topography.
+   A block is ore when its net revenue per tonne pays processing and G&A (the marginal cut-off), after dilution
+   and mining recovery.
+3. **Money.** Revenue = metal x price x recovery x (1 - selling cost). Mining cost per tonne grows with depth
+   (`mining_cost_per_bench`).
+4. **Flags.** Each floor edge is one wall. Safety: an angle within `tolerance_deg` below its limit is yellow and
+   above the limit is red; a berm narrower than the minimum is yellow (up to `tolerance_berm`) or red.
+   Productivity: the cash margin of the ground behind that wall; within `margin_yellow` of break-even is yellow,
+   below is red. The wall shows the worse of the two.
+
+## Pit optimiser
+
+The **Optimise pit** panel (or `geomineplan optimize`) finds the maximum-value pit for the price and costs on
+the page, and nested pits for a range of revenue factors. The block model is put on a regular grid of cells,
+each cell gets its cash value with the same ore / waste rules as above, and the overall slope becomes
+precedence arcs (a cell can only be mined when the cone of cells above it is mined). The best pit is the
+maximum-value closure of that graph, solved exactly as a minimum cut (SciPy maximum flow), the same problem the
+Lerchs-Grossmann and pseudoflow methods solve. Pick a shell to see it, use it as the start pit, or save it as a
+grid, DXF, OBJ or `.tridb` wireframe with the block model flagged ORE / WASTE / OUT.
+
+## Limitations
+
+GeoMinePlan is a screening and teaching tool for "what if" questions, not a replacement for a mine-planning
+package or a study by qualified people. In particular:
+
+- **No numbers in it are recommendations.** Costs, prices, recoveries, slope limits, stope stability factors and
+  development costs are placeholders; set your own.
+- **Slopes.** One overall angle per optimiser run and batter / inter-ramp / overall / berm limits per domain for
+  the design check; no stability analysis, groundwater or sector-by-sector design acceptance.
+- **Optimiser.** Exact for the cell values and the precedence pattern it builds, but cell size and the slope
+  pattern change the answer; check it against your usual optimiser before using it for decisions.
+- **Ramp.** A spiral road cut at one grade and width; no switchbacks or detailed haul-road design.
+- **Underground.** Stope stability uses approximate Mathews stability-graph lines and simple ELOS overbreak;
+  development checks are geometric (grade, bend radius, clearance, stand-off, access). No ventilation, haulage
+  or fill design.
+- **No schedule.** There is no period-by-period mining or processing schedule, discounting or NPV.
+- **Not validated against a real operation.** The tests check geometry and arithmetic on synthetic data.
+
+## Underground stopes
+
+Open **Underground stopes** in the app (or `/stope.html`). Each stope is a box that leans with the orebody: centre,
+strike, dip, strike length, vertical height and true width. If the project lists no `stopes:`, starting stopes are
+placed on the richest lens below the pit: a plane fitted to that lens gives strike and dip, the lens is cut into
+panels with rib and sill pillars, each panel's width and position are fitted to its own ore, and the panels with the
+best margin are kept.
+
+| Action | What happens |
+|---|---|
+| click a stope | picks it |
+| drag a white ball | changes the strike length (the other end stays put) |
+| drag a blue cube | changes the width (hanging wall or footwall side) |
+| drag an orange cone | changes the height (back or floor) |
+| drag the gold ring | turns the strike |
+| drag the stope / Shift + drag | moves it sideways / up and down (snaps to sublevels) |
+| + Next along strike, + Copy a level down | copies the stope one pillar away |
+
+Per stope: tonnes and grade with ELOS overbreak on the hanging wall and footwall and mining recovery (all of it goes
+to the mill), dilution, development metres, stoping, processing, G&A, development and backfill cost, and margin.
+Each wall is coloured by the Mathews stability graph: hydraulic radius against limits set by N' = Q' x A x B x C
+(green = stable, yellow = needs support, red = caving). Crown pillar to the pit or topography, rib and sill pillars
+between stopes, minimum width and dip are checked too. The default Mathews limit lines are approximate power-law
+fits read off the extended stability graph - replace them with your site's calibrated lines (`underground:` in the
+project file: `stable_k`, `stable_exp`, `cave_k`, `cave_exp`, `factor_a`, `factor_b`).
+
+**Save stopes + report** writes `_stopes_report.xlsx` (Summary, Stopes, Stability, Checks), `_stopes.yaml`,
+`_stopes.obj` and `_stopes_corners.csv`.
+
+**Editing modes (underground).** Click a stope or tunnel to pick it; click it again to switch **Size** (axis-locked:
+length, width, height; tunnel ends slide along the tunnel) → **Rotate** (strike and dip rings; tunnel turn and grade
+tilt around the other end) → **Move** (east / north / up arrows, white grab disc, or drag the body; Shift = up/down).
+Picking another item keeps the mode. "+ Next along strike" and "+ Copy a level down" work on stopes and tunnels and
+skip places already taken. **Ctrl+C / Ctrl+V** copies the picked stope or tunnel to where the mouse points.
+
+## Development: decline, drives, shafts
+
+On the same underground page. Tunnels have an **arched profile** - flat floor, straight walls, round back - set by
+width, wall height and arch rise (shafts and raises are round). The panel draws the profile with the truck inside it.
+
+| Item | How it is drawn | Handles |
+|---|---|---|
+| ramp (decline) | portal, then a straight leg meeting a circle tangentially, then a spiral down at the set grade to a bottom RL | blue ball = portal (stays on the ground or pit), gold ball = spiral centre, orange cone = bottom |
+| drive (drift, crosscut, level access) | a line of points | white balls (Shift = up/down), pale ball = add a bend, right-click = remove |
+| shaft / raise | vertical, round, collar to bottom | blue ball = collar, orange cone = bottom |
+
+Checks: grade of every leg (ramps against `max_ramp_grade`, e.g. 1 in 7; drives against `max_drive_grade`), plan
+bend radius against `min_turn_radius`, profile against truck width and height plus clearances, ramp and shaft
+standoff from the stopes, and whether every stope has a drive within `access_reach` of its floor. Cost = metres x
+cost per metre of the profile (shafts: depth x `shaft_cost_per_m`); ore cut by development is credited.
+
+When development is drawn, the per-stope development allowance (`drives_per_stope`, `access_m_per_stope`) is
+switched off, so it is not counted twice. The status box shows the **project margin** = stope margin - development
+net cost. If a project lists no `development:`, a starting layout is seeded: a footwall spiral decline from the pit
+floor, a footwall drive and crosscut on every sublevel, and a ventilation raise.
+
+Saving also writes `_development_report.xlsx` (Summary, Development, Legs, Stope_Access, Profiles),
+`_development.yaml`, `_development.obj` (tunnel solids) and `_centrelines.csv`.
+
+## Readers
+
+- `read_micromine_dat`: Micromine extended data files (block models), with the block-model rotation applied
+  so that coordinates come out in the real-world grid.
+- `read_tridb`, `mesh_to_grid`: surface triangulations from `.tridb` files.
+- `read_grid_csv`, `Grid.from_points`: gridded or scattered `x, y, z` points.
+
+## Tests
+
+```bash
+pip install -e .[dev]
+pytest
+```

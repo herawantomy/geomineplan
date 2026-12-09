@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geomineplan"
+version = "0.5.0"
+description = "Interactive open-pit design check: draw or drag a pit floor, get benched walls, ore/waste tonnes, revenue and cost, and red/yellow/green wall safety and productivity flags."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "Tomy Herawan" }]
+maintainers = [{ name = "Tomy Herawan" }]
+keywords = ["mining", "open pit", "pit design", "mine planning", "slope stability", "geotechnical",
+            "block model", "pit optimization", "strip ratio", "revenue", "cost", "geology"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "License :: OSI Approved :: MIT License",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering",
+  "Development Status :: 3 - Alpha",
+]
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "scipy>=1.10",
+  "shapely>=2.0",
+  "pyyaml>=6.0",
+  "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "build>=1.0"]
+
+[project.urls]
+Homepage = "https://github.com/herawantomy/geomineplan"
+Issues = "https://github.com/herawantomy/geomineplan/issues"
+
+[project.scripts]
+geomineplan = "geomineplan.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+geomineplan = ["py.typed", "app/static/*", "app/static/vendor/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY"]
+ignore = ["E501"]
