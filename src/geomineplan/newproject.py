@@ -158,8 +158,7 @@ def _plan_dict(grade: str, unit: str, price: float, recovery: float, model_type:
                          "selling_cost": 0.02}],
         "geotech": {"default": {"batter_max": 75, "ira_max": 55, "overall_max": 50, "berm_min": 6}},
         "mining_cost_ore": 3.0, "mining_cost_waste": 2.5, "mining_cost_per_bench": 0.03,
-        "processing_cost": 18.0, "ga_cost": 4.0, "royalty": 0.0, "other_cost_ore": 0.0, "fixed_cost": 0.0,
-        "dilution": 0.05, "mining_recovery": 0.95,
+        "processing_cost": 18.0, "ga_cost": 4.0, "dilution": 0.05, "mining_recovery": 0.95,
         "truck_width": 6.0, "min_mining_width": 30.0, "ramp_grade_max": 10.0, "currency": "USD",
     }
 

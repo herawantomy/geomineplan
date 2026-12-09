@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from .config import PlanConfig
-from .evaluate import OZ, STATUS_ORDER, ebitda_lines, margin_status, revenue_per_tonne, split_royalty
+from .evaluate import OZ, STATUS_ORDER, ebitda_lines, margin_status, revenue_per_tonne
 from .grid import Grid
 
 SURFACES = ("hw", "fw", "end", "back")
@@ -399,8 +399,8 @@ def evaluate_stopes(stopes: list[Stope], blocks: pd.DataFrame, cfg: PlanConfig, 
         "metal_unit": "oz" if main.unit == "g/t" else "t",
         "ore_t": float(df.ore_t.sum()) if len(df) else 0.0, "waste_t": float(df.waste_t.sum()) if len(df) else 0.0,
         "dev_m": float(df.dev_m.sum()) if len(df) else 0.0,
-        "revenue": split_royalty(rev, cfg)[0], "royalty": split_royalty(rev, cfg)[1], "cost": cost, "margin": rev - cost,
-        **ebitda_lines(rev - cost, split_royalty(rev, cfg)[0], cfg),   # drawn development is capital, not in EBITDA
+        "revenue": rev, "cost": cost, "margin": rev - cost,
+        **ebitda_lines(rev - cost, rev, tot_t, cfg),   # all mined tonnes go to the plant; drawn development is capital
         "currency": cfg.currency,
         "cost_per_t": cost / tot_t if tot_t > 0 else None,
         "red": int((df.status == "red").sum()) if len(df) else 0,

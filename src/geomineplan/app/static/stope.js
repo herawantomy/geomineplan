@@ -409,7 +409,7 @@ function show(res) {
   const dil = s.mined_t > 0 ? (100 * s.waste_t) / s.mined_t : 0;
   const k = [["Mined", tonnes(s.mined_t)], ["Grade", `${fx(s.grade, 2)} ${s.grade_unit}`], ["Metal", `${money(s.metal)} ${s.metal_unit}`],
     ["Dilution", `${fx(dil, 0)} %`], ["Development", `${fx(s.dev_m, 0)} m`], ["Cost / t", `${cur()} ${fx(s.cost_per_t, 0)}`],
-    ["Revenue", `${cur()} ${money(s.revenue)}`], ["Royalty", `${cur()} ${money(s.royalty)}`], ["Operating cost", `${cur()} ${money(s.cost)}`],
+    ["Revenue", `${cur()} ${money(s.revenue)}`], ["Royalty", `${cur()} ${money(s.royalty)}`], ["Operating cost", `${cur()} ${money(s.cost)}`], ["Other ore cost", `${cur()} ${money(s.other_cost)}`],
     ["Fixed opex", `${cur()} ${money(s.fixed_cost)}`], ["EBITDA", `${cur()} ${money(s.ebitda)}`], ["EBITDA margin", `${fx(s.ebitda_margin_pct, 0)} %`],
     ["Development (capital)", `${cur()} ${money(ds.net_cost)}`], ["After development", `${cur()} ${money(s.ebitda - ds.net_cost)}`]];
   $("kpis").innerHTML = k.map(([a, b]) => `<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");

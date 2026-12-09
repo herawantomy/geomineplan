@@ -90,13 +90,13 @@ def _nearest_index(grid: Grid, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray
 
 
 def revenue_per_tonne(blocks: pd.DataFrame, cfg: PlanConfig, dilution: float = 0.0) -> np.ndarray:
-    """Net revenue per tonne of each block (after recovery, selling cost and royalty)."""
+    """Net revenue per tonne of each block (after recovery and selling cost)."""
     rev = np.zeros(len(blocks))
     for c in cfg.commodities:
         g = blocks[c.column].to_numpy(float) / (1.0 + dilution)
         metal = g / OZ if c.unit == "g/t" else g / 100.0
         rev += np.nan_to_num(metal) * c.price * c.recovery * (1.0 - c.selling_cost)
-    return rev * (1.0 - cfg.royalty)
+    return rev
 
 
 def mined_blocks(blocks: pd.DataFrame, pit: Grid, topo: Grid, cfg: PlanConfig) -> pd.DataFrame:
@@ -121,26 +121,23 @@ def mined_blocks(blocks: pd.DataFrame, pit: Grid, topo: Grid, cfg: PlanConfig) -
     return out
 
 
-def split_royalty(net_revenue: float, cfg: PlanConfig) -> tuple[float, float]:
-    """(revenue before royalty, royalty) from revenue net of royalty."""
-    gross = net_revenue / (1.0 - cfg.royalty) if cfg.royalty else net_revenue
-    return gross, gross - net_revenue
-
-
 def _economics(ore_t: float, waste_t: float, revenue: float, depth_cost: float, cfg: PlanConfig) -> dict[str, float]:
-    """Cash lines; ``revenue`` comes in net of royalty. ``margin`` = revenue - royalty - variable costs."""
-    gross, royalty = split_royalty(revenue, cfg)
     proc = ore_t * cfg.ore_cost()
     mining = ore_t * cfg.mining_cost_ore + waste_t * cfg.mining_cost_waste + depth_cost
-    return {"revenue": gross, "royalty": royalty, "processing_cost": ore_t * cfg.processing_cost,
-            "ga_cost": ore_t * cfg.ga_cost, "other_cost": ore_t * cfg.other_cost_ore,
+    return {"revenue": revenue, "processing_cost": ore_t * cfg.processing_cost, "ga_cost": ore_t * cfg.ga_cost,
             "mining_cost": mining, "total_cost": proc + mining, "margin": revenue - proc - mining}
 
 
-def ebitda_lines(margin: float, revenue: float, cfg: PlanConfig) -> dict[str, float]:
-    """EBITDA = revenue - royalty - operating costs (variable + fixed); no capital, depreciation, interest or tax."""
-    e = margin - cfg.fixed_cost
-    return {"fixed_cost": float(cfg.fixed_cost), "ebitda": e,
+def ebitda_lines(margin: float, revenue: float, ore_t: float, cfg: PlanConfig) -> dict[str, float]:
+    """EBITDA of a plan from its margin: margin - royalty - other ore cost - fixed opex.
+
+    Royalty, other ore cost and fixed opex are EBITDA settings only (default 0): they do not change which blocks are
+    ore, the optimiser or the margin. No capital, depreciation, interest or tax.
+    """
+    royalty = revenue * cfg.royalty
+    other = ore_t * cfg.other_cost_ore
+    e = margin - royalty - other - cfg.fixed_cost
+    return {"royalty": royalty, "other_cost": other, "fixed_cost": float(cfg.fixed_cost), "ebitda": e,
             "ebitda_margin_pct": 100.0 * e / revenue if revenue else float("nan")}
 
 
@@ -330,7 +327,7 @@ def evaluate(design: PitDesign, topo: Grid, blocks: pd.DataFrame, cfg: PlanConfi
         "metal_unit": "oz" if main.unit == "g/t" else "t",
         "recovered_metal": metal * main.recovery, "waste_t": waste_t,
         "strip_ratio": waste_t / ore_t if ore_t > 0 else float("inf"),
-        **eco, **ebitda_lines(eco["margin"], eco["revenue"], cfg), "currency": cfg.currency,
+        **eco, **ebitda_lines(eco["margin"], eco["revenue"], ore_t, cfg), "currency": cfg.currency,
         "cost_per_t_ore": eco["total_cost"] / ore_t if ore_t > 0 else float("nan"),
         "walls_red": int((walls.status == "red").sum()), "walls_yellow": int((walls.status == "yellow").sum()),
         "walls_green": int((walls.status == "green").sum()),
@@ -419,4 +416,4 @@ def evaluate_surface(surface: Grid, topo: Grid, blocks: pd.DataFrame, cfg: PlanC
     metal = ore_t * grade / OZ if main.unit == "g/t" else ore_t * grade / 100.0
     return {"ore_t": ore_t, "grade": grade, "metal": metal, "recovered_metal": metal * main.recovery,
             "waste_t": waste_t, "strip_ratio": waste_t / ore_t if ore_t > 0 else float("inf"), **eco,
-            **ebitda_lines(eco["margin"], eco["revenue"], cfg)}
+            **ebitda_lines(eco["margin"], eco["revenue"], ore_t, cfg)}

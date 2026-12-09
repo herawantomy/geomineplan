@@ -98,10 +98,13 @@
   <div class="row"><label>Backfill /m&sup3;</label><input type="range" id="backfill_cost_m3" min="0" max="80" step="0.5"><input type="number" id="backfill_cost_m3_n" step="0.5"></div>
   <div class="row"><label>Processing /t</label><input type="range" id="processing_cost" min="0" max="80" step="0.1"><input type="number" id="processing_cost_n" step="0.1"></div>
   <div class="row"><label>G&amp;A /t</label><input type="range" id="ga_cost" min="0" max="30" step="0.05"><input type="number" id="ga_cost_n" step="0.05"></div>
-  <div class="row" title="Royalty and any other levy on revenue, as a fraction (0.05 = 5 %); it also raises the cut-off"><label>Royalty (0-1)</label><input type="range" id="royalty" min="0" max="0.3" step="0.0025"><input type="number" id="royalty_n" step="0.0025" min="0" max="0.99"></div>
-  <div class="row" title="Any other operating cost per tonne of ore (ore haulage, tailings ...); it also raises the cut-off"><label>Other /t ore</label><input type="range" id="other_cost_ore" min="0" max="50" step="0.05"><input type="number" id="other_cost_ore_n" step="0.05"></div>
-  <div class="row" title="Fixed operating cost for the whole plan (not per tonne): counted in EBITDA only, does not change the pit or the cut-off"><label>Fixed opex total</label><input type="range" id="fixed_cost" min="0" max="500000000" step="100000"><input type="number" id="fixed_cost_n" step="100000" min="0"></div>
   <div class="row"><label>Mining recovery</label><input type="range" id="mining_recovery" min="0.5" max="1" step="0.005"><input type="number" id="mining_recovery_n" step="0.005"></div>
+
+  <h2>EBITDA settings</h2>
+  <div class="hint">Only for the EBITDA of the design on screen (default 0). They do not change the cut-off, the optimiser or the wall colours. Saved with the project.</div>
+  <div class="row" title="Royalty and any other levy on revenue, as a fraction (0.05 = 5 %)"><label>Royalty (0-1)</label><input type="range" id="royalty" min="0" max="0.3" step="0.0025"><input type="number" id="royalty_n" step="0.0025" min="0" max="0.99"></div>
+  <div class="row" title="Any other operating cost per tonne of ore (ore haulage, tailings ...)"><label>Other /t ore</label><input type="range" id="other_cost_ore" min="0" max="50" step="0.05"><input type="number" id="other_cost_ore_n" step="0.05"></div>
+  <div class="row" title="Fixed operating cost for the whole plan (not per tonne)"><label>Fixed opex total</label><input type="range" id="fixed_cost" min="0" max="500000000" step="100000"><input type="number" id="fixed_cost_n" step="100000" min="0"></div>
 
   <h2>Rock &amp; pillars</h2>
   <div class="row"><label>Q' (rock quality)</label><input type="range" id="q_prime" min="0.1" max="100" step="0.1"><input type="number" id="q_prime_n" step="0.1"></div>

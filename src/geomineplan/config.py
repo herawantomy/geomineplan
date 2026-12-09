@@ -68,9 +68,10 @@ class PlanConfig:
         mining_cost_per_bench: extra mining cost per tonne for every bench below the crest (haulage).
         processing_cost: processing cost per tonne of ore.
         ga_cost: general and administration cost per tonne of ore.
-        royalty: royalty (and any other revenue-based levy) as a fraction of revenue after selling cost, 0-1.
-        other_cost_ore: any other operating cost per tonne of ore (e.g. ore haulage to the plant, tailings).
-        fixed_cost: fixed operating cost for the whole pit / plan (not per tonne), counted in EBITDA only.
+        royalty: EBITDA only - royalty (and any other revenue-based levy) as a fraction of revenue, 0-1.
+        other_cost_ore: EBITDA only - any other operating cost per tonne of ore (ore haulage, tailings ...).
+        fixed_cost: EBITDA only - fixed operating cost for the whole plan (not per tonne).
+            These three do not change the cut-off, the optimiser or the margin used for the wall colours.
         dilution: mining dilution, fraction added to ore tonnes at zero grade.
         mining_recovery: fraction of ore recovered by mining.
         truck_width: haul truck operating width (m).
@@ -109,8 +110,8 @@ class PlanConfig:
     currency: str = "USD"
 
     def ore_cost(self) -> float:
-        """Cost per tonne of ore that the ore must pay to be ore: processing + G&A + other ore cost."""
-        return float(self.processing_cost + self.ga_cost + self.other_cost_ore)
+        """Cost per tonne of ore that the ore must pay to be ore (the marginal cut-off): processing + G&A."""
+        return float(self.processing_cost + self.ga_cost)
 
     def domain(self, name: Any) -> GeotechDomain:
         """Allowable geometry for a domain name (``"default"`` if unknown)."""

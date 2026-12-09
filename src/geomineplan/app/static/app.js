@@ -397,9 +397,10 @@ function show(res) {
     ["Metal", `${money(s.metal)} ${s.metal_unit}`], ["Waste", tonnes(s.waste_t)],
     ["Strip ratio", fx(s.strip_ratio, 1)], ["Pit depth", `${fx(s.pit_depth_m, 0)} m`],
     ["Revenue", `${cur()} ${money(s.revenue)}`], ["Royalty", `${cur()} ${money(s.royalty)}`],
-    ["Operating cost", `${cur()} ${money(s.total_cost)}`], ["Fixed opex", `${cur()} ${money(s.fixed_cost)}`],
+    ["Operating cost", `${cur()} ${money(s.total_cost)}`], ["Other ore cost", `${cur()} ${money(s.other_cost)}`],
+    ["Fixed opex", `${cur()} ${money(s.fixed_cost)}`],
     ["EBITDA", `${cur()} ${money(s.ebitda)}`], ["EBITDA margin", `${fx(s.ebitda_margin_pct, 0)} %`],
-    ["Cost / t ore", `${cur()} ${fx(s.cost_per_t_ore, 1)}`], ["Margin before fixed", `${cur()} ${money(s.margin)}`]];
+    ["Cost / t ore", `${cur()} ${fx(s.cost_per_t_ore, 1)}`], ["Margin (no EBITDA settings)", `${cur()} ${money(s.margin)}`]];
   $("kpis").innerHTML = k.map(([a, b]) => `<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
   $("walls").innerHTML = "<tr><th>Wall</th><th>Az</th><th>IRA</th><th>Overall</th><th>Margin</th><th>Safety</th><th>Prod.</th></tr>"
     + res.walls.map((w) => `<tr class="wallrow" title="${w.safety_reason || "angles and berm within limits"} | domain ${w.domain} | ore ${tonnes(w.ore_t)} waste ${tonnes(w.waste_t)}">`
@@ -565,7 +566,7 @@ function showDesign(r) {
   $("opt_des").innerHTML = `<b style="color:#b34700">&#9632; Design from shell ${r.shell} (RF ${fx(r.rf, 2)})</b>: ${r.info.pits} pit(s), ${r.info.benches} benches, `
     + `road ${fx(r.info.road_m / 1000, 1)} km, inter-ramp ${fx(r.info.inter_ramp_deg, 1)}&deg; (${r.seconds} s)<br>`
     + `Ore ${tonnes(d.ore_t)} @ ${fx(d.grade, 2)} ${el} (${pc(d.ore_t, s.ore_t)} vs shell) · waste ${tonnes(d.waste_t)} (${pc(d.waste_t, s.waste_t)}) · `
-    + `EBITDA ${cur()} ${money(d.ebitda)} (shell ${money(s.ebitda)})`;
+    + `margin ${cur()} ${money(d.margin)} (shell ${money(s.margin)})`;
   $("opt_desbtns").style.display = "";
 }
 let clsCloud = null;
@@ -598,10 +599,10 @@ function showOpt(res) {
   clearClasses(); optSel = null;
   OPT = res;
   const unit = INIT.ore.unit, el = INIT.ore.element;
-  $("opt_table").innerHTML = `<tr><th>#</th><th>RF</th><th>Ore</th><th>${unit}</th><th>Strip</th><th title="EBITDA at the base price: revenue - royalty - operating costs - fixed opex">EBITDA*</th><th title="solver iterations (augmenting paths)">Iter.</th></tr>`
+  $("opt_table").innerHTML = `<tr><th>#</th><th>RF</th><th>Ore</th><th>${unit}</th><th>Strip</th><th>Value*</th><th title="solver iterations (augmenting paths)">Iter.</th></tr>`
     + res.table.map((r, n) => `<tr class="optrow" data-n="${n}" title="price ${fx(r.price, 0)} · waste ${tonnes(r.waste_t)} · value at its own price ${cur()} ${money(r.value_at_rf)}">`
       + `<td>${r.shell}${r.columns_beyond_topo > 0 ? ` <span title="${r.columns_beyond_topo} columns past the topography edge">&#9888;</span>` : ""}</td><td>${fx(r.rf, 2)}</td><td>${tonnes(r.ore_t)}</td><td>${fx(r["grade_" + el], 2)}</td>`
-      + `<td>${fx(r.strip_ratio, 1)}</td><td class="${n === res.best ? "best" : ""}">${money(r.ebitda ?? r.value_base_price)}${n === res.best ? " &#9733;" : ""}</td>`
+      + `<td>${fx(r.strip_ratio, 1)}</td><td class="${n === res.best ? "best" : ""}">${money(r.value_base_price)}${n === res.best ? " &#9733;" : ""}</td>`
       + (r.finished ? `<td title="solved to the exact optimum">${r.iterations.toLocaleString()}</td>`
                     : `<td class="capped" title="stopped by the cap - up to ${cur()} ${money(r.gap_at_rf)} below the best pit at this RF">&#9208; ${r.iterations.toLocaleString()}</td>`)
       + "</tr>").join("");
@@ -611,7 +612,7 @@ function showOpt(res) {
   $("opt_info").innerHTML = `${res.table.length} shells in ${res.seconds} s · grid ${res.grid} · ground ${res.ground.cell} m (${res.ground.key === "optimise" ? "whole area" : "pit area"}).<br>`
     + (beyond ? `<b style="color:#c0392b">&#9888; ${beyond} shell(s) reach past the topography - edge elevation was carried on there; use the whole-area ground.</b><br>` : "")
     + (capped ? `<b style="color:#c98a00">&#9208; ${capped} shell(s) stopped by the iteration cap - not the best pit; turn the cap off or raise it.</b><br>` : "")
-    + `*EBITDA = undiscounted, at the base price above (no capital, depreciation, interest or tax); &#9733; = best. Click a row to see the shell (blue).`;
+    + `*Value = undiscounted cash at the base price above; &#9733; = best. Click a row to see the shell (blue).`;
   $("opt_btns").style.display = "";
   selectShell(res.best);
 }

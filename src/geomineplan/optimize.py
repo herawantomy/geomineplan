@@ -495,7 +495,6 @@ def pit_totals(mask: np.ndarray, vals: dict[str, np.ndarray], base: dict[str, np
         out[f"metal_{c.column}"] = metal / 31.1035 if c.unit == "g/t" else metal / 100.0
     out["value_at_rf"] = float(vals["value"][mask].sum())
     out["value_base_price"] = float(base["value"][mask].sum())  # ore/waste decided at the shell's rf, base price cash
-    out["ebitda"] = out["value_base_price"] - cfg.fixed_cost      # EBITDA at the base price (fixed opex taken off)
     return out
 
 
