@@ -139,6 +139,26 @@ maximum-value closure of that graph, solved exactly as a minimum cut (SciPy maxi
 Lerchs-Grossmann and pseudoflow methods solve. Pick a shell to see it, use it as the start pit, or save it as a
 grid, DXF, OBJ or `.tridb` wireframe with the block model flagged ORE / WASTE / OUT.
 
+## Pit design from a shell
+
+**Design pit from shell** (Optimise panel, after a run) or `geomineplan optimize ... --design-rf 1` turns an
+optimiser shell into a pit design the way a designer does it bench by bench, for any number of pits:
+
+- at each bench floor the outline follows the shell at that level;
+- any part narrower than the fleet's minimum mining width (`min_mining_width`) is widened;
+- every bench holds the one below plus a face (bench height / tan batter) and a berm, so no wall is steeper than
+  the inter-ramp angle;
+- in every pit a road (`ramp_width`, `ramp_grade`) runs down the walls, turning the same way round the pit, and
+  takes the place of the berm where it passes.
+
+The design is shown in orange with its ore, waste and margin against the shell. **Save design pit** writes it as a
+grid CSV, `.tridb`, DXF and OBJ. Bench height, batter, berm and road come from the Design sliders.
+
+Checked on a real feasibility study: designed from a shell holding the same ore as the study's shell, with the
+study's benches and road, the pit came within 2-3 % of the study's design pit in ore, grade and waste, over the same
+footprint area. Road switchbacks, pit exits and roads between pits are not drawn, so treat the result as a check
+of the shell and a starting outline, not as the final design.
+
 ## Limitations
 
 GeoMinePlan is a screening and teaching tool for "what if" questions, not a replacement for a mine-planning
@@ -150,12 +170,15 @@ package or a study by qualified people. In particular:
   the design check; no stability analysis, groundwater or sector-by-sector design acceptance.
 - **Optimiser.** Exact for the cell values and the precedence pattern it builds, but cell size and the slope
   pattern change the answer; check it against your usual optimiser before using it for decisions.
-- **Ramp.** A spiral road cut at one grade and width; no switchbacks or detailed haul-road design.
+- **Ramp.** A spiral road at one grade and width (in the drag design and in the design from a shell); no
+  switchbacks, exits or detailed haul-road design.
 - **Underground.** Stope stability uses approximate Mathews stability-graph lines and simple ELOS overbreak;
   development checks are geometric (grade, bend radius, clearance, stand-off, access). No ventilation, haulage
   or fill design.
 - **No schedule.** There is no period-by-period mining or processing schedule, discounting or NPV.
-- **Not validated against a real operation.** The tests check geometry and arithmetic on synthetic data.
+- **Validation.** The tests check geometry and arithmetic on synthetic data. The optimiser, the pit tonnage
+  calculation and the design from a shell were also checked privately against a gold feasibility study (shell
+  profit curve within 2 %, design pit ore and waste within 3 %); that study's data is not in this repository.
 
 ## Underground stopes
 

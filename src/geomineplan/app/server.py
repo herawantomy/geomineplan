@@ -150,6 +150,47 @@ class OptimiseMixin:
                          self.output / "optimize", stem, shell_attributes(o["table"].iloc[n], o["cfg"]))
         return json_safe({"saved": [str(x) for x in r["paths"]], "counts": r["counts"]})
 
+    def opt_design_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Pit design that follows one shell (benches, berms, roads, minimum width) on the display grid."""
+        from ..evaluate import evaluate_surface
+        from ..shelldesign import ShellDesignParams, design_from_shell
+
+        if not self._opt:
+            return {"error": "run the optimiser first"}
+        n = int(body["shell"])
+        o, p = self._opt, self.project
+        d = body.get("design") or {}
+        prm = ShellDesignParams(
+            bench_height=float(d.get("bench_height", p.design.bench_height)), batter=float(d.get("batter", p.design.batter)),
+            berm=float(d.get("berm", p.design.berm)), ramp_width=float(d.get("ramp_width", p.design.ramp_width)),
+            ramp_grade=float(d.get("ramp_grade", p.design.ramp_grade)), min_width=float(o["cfg"].min_mining_width))
+        t0 = datetime.now()
+        surf, info = design_from_shell(o["shells"][n], p.topo, prm)
+        mined = "mined" if "mined" in p.blocks.columns else None
+        ev = evaluate_surface(surf, p.topo, p.blocks, o["cfg"], prm.bench_height, exclude_mined=mined)
+        sh = evaluate_surface(o["shells"][n], p.topo, p.blocks, o["cfg"], prm.bench_height, exclude_mined=mined)
+        self._design = {"surface": surf, "shell": n, "rf": o["rfs"][n], "params": vars(prm), "totals": ev, "info": info}
+        tz = self._sub(p.topo.z)
+        z = self._sub(surf.z)
+        idx = np.nonzero((z < tz - 0.5).ravel())[0]
+        return json_safe({"shell": n + 1, "rf": o["rfs"][n], "idx": idx.tolist(), "z": self._round(z.ravel()[idx]),
+                          "design": ev, "shell_totals": sh, "info": info, "params": vars(prm),
+                          "seconds": round((datetime.now() - t0).total_seconds(), 1)})
+
+    def opt_export_design_payload(self) -> dict[str, Any]:
+        from ..shelldesign import export_design
+
+        if not getattr(self, "_design", None):
+            return {"error": "design a pit from a shell first"}
+        d = self._design
+        stem = f"{datetime.now():%Y%m%d_%H%M%S}_{self.project.design.name}_rf{d['rf']:.2f}"
+        ev = d["totals"]
+        attrs = {"RevenueFactor": f"{d['rf']:g}", "OreTonnes": f"{ev['ore_t']:.0f}", "Grade": f"{ev['grade']:.3f}",
+                 "WasteTonnes": f"{ev['waste_t']:.0f}", "Margin": f"{ev['margin']:.0f}",
+                 **{k: f"{v:g}" for k, v in d["params"].items() if isinstance(v, (int, float)) and not isinstance(v, bool)}}
+        paths = export_design(d["surface"], self.project.topo, self.output / "optimize", stem, attrs)
+        return {"saved": [str(x) for x in paths]}
+
     def opt_save_settings_payload(self, body: dict[str, Any]) -> dict[str, Any]:
         p = self.project
         st = settings_from_dict(body.get("settings"), p.config, float(p.design.bench_height))
@@ -633,6 +674,10 @@ def make_handler(state: AppState):
                         return self._json(state.opt_classify_payload(body))
                     if self.path == "/api/optimize/export-shell":
                         return self._json(state.opt_export_shell_payload(body))
+                    if self.path == "/api/optimize/design":
+                        return self._json(state.opt_design_payload(body))
+                    if self.path == "/api/optimize/export-design":
+                        return self._json(state.opt_export_design_payload())
                     if self.path == "/api/optimize/export":
                         return self._json(state.opt_export_payload())
                     if self.path == "/api/evaluate":

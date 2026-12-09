@@ -902,6 +902,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--export-rf", type=float, default=None, metavar="RF",
                     help="also write the block model with pit_class (ORE/WASTE/OUT/MINED) and the shell as grid, "
                          "DXF and OBJ for this revenue factor (e.g. 1)")
+    ap.add_argument("--design-rf", type=float, default=None, metavar="RF",
+                    help="also design a pit from this shell (benches, berms, roads from the project design:, minimum "
+                         "width from plan min_mining_width) and write it as grid, .tridb, DXF and OBJ")
     ap.add_argument("--ground", choices=GROUNDS, default=None,
                     help="topography: optimise = inputs.topography_optimise (default when present), pit = inputs.topography")
     a = ap.parse_args(argv)
@@ -910,8 +913,9 @@ def main(argv: list[str] | None = None) -> None:
     st = read_settings(a.project, cfg, float(p.design.bench_height if p.design else 10.0))
     cell = tuple(a.cell) if a.cell else tuple(st["cell"])
     rfs = revenue_factors(a.rf if a.rf else st["rf"])
-    if a.export_rf is not None and round(a.export_rf, 4) not in rfs:
-        rfs = sorted(rfs + [round(a.export_rf, 4)])
+    for extra in (a.export_rf, a.design_rf):
+        if extra is not None and round(extra, 4) not in rfs:
+            rfs = sorted(rfs + [round(extra, 4)])
     slope = a.slope if a.slope else st["slope"]
     levels = a.levels if a.levels else st["max_levels"]
     cap = None if a.no_cap else (a.max_iterations or (st["max_iterations"] if st["cap_iterations"] else None))
@@ -930,6 +934,20 @@ def main(argv: list[str] | None = None) -> None:
         r = export_shell(p.blocks, m, round(a.export_rf, 4), topo, cfg, out, stem, shell_attributes(row, cfg))
         print(f"rf {a.export_rf:.2f} blocks: " + ", ".join(f"{k} {v:,}" for k, v in r["counts"].items()))
         for q in r["paths"]:
+            print("wrote", q)
+    if a.design_rf is not None:
+        from .evaluate import evaluate_surface
+        from .shelldesign import ShellDesignParams, design_from_shell, export_design
+
+        d = p.design
+        prm = ShellDesignParams(d.bench_height, d.batter, d.berm, d.ramp_width, d.ramp_grade, cfg.min_mining_width)
+        surf, info = design_from_shell(shells[round(a.design_rf, 4)], p.topo, prm)
+        ev = evaluate_surface(surf, p.topo, p.blocks, cfg, prm.bench_height,
+                            exclude_mined="mined" if "mined" in p.blocks.columns else None)
+        print(f"design from rf {a.design_rf:.2f}: {info['pits']} pit(s), {info['benches']} benches, road "
+              f"{info['road_m'] / 1000:.1f} km; ore {ev['ore_t'] / 1e6:.3f} Mt @ {ev['grade']:.3f}, waste "
+              f"{ev['waste_t'] / 1e6:.2f} Mt, margin {ev['margin'] / 1e6:.1f} M {cfg.currency}")
+        for q in export_design(surf, p.topo, out, f"{stem}_rf{a.design_rf:.2f}"):
             print("wrote", q)
     far = table[table.columns_beyond_topo > 0]
     if len(far):

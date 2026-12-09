@@ -509,7 +509,13 @@ function optCount() { const [a, b, s] = readOpt().rf; return s > 0 && b >= a ? M
 function showShell(n) {
   if (shellMesh) { scene.remove(shellMesh); shellMesh.children.forEach((c) => c.geometry.dispose()); shellMesh = null; }
   if (n === null || !OPT) return;
-  const { nx, ny, cell, x0, y0 } = INIT.grid, sh = OPT.shells[n];
+  shellMesh = surfaceMesh(OPT.shells[n], 0x2f8cff, 0x0b3d91);
+  scene.add(shellMesh);
+  $("opt_show").textContent = "Hide shell";
+}
+// a pit surface sent as {idx, z} on the display grid, drawn through the ground: see-through fill + crest outline
+function surfaceMesh(sh, color, lineColor) {
+  const { nx, ny, cell, x0, y0 } = INIT.grid;
   const zs = new Map(sh.idx.map((k, i) => [k, sh.z[i]]));
   const pos = new Float32Array(nx * ny * 3), idx = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -523,9 +529,8 @@ function showShell(n) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  // drawn through the ground (the shell lies below the topography): a see-through blue shell + its crest outline
-  shellMesh = new THREE.Group();
-  shellMesh.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2f8cff, transparent: true, opacity: 0.4,
+  const grp = new THREE.Group();
+  grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.4,
     depthTest: false, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 })));
   const crest = [];
   for (const k of sh.idx) {
@@ -537,10 +542,28 @@ function showShell(n) {
     if (j > 0 && !zs.has(k - nx)) crest.push(x - h, y - h, z, x + h, y - h, z);
   }
   const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(crest), 3));
-  shellMesh.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x0b3d91, depthTest: false })));
-  shellMesh.renderOrder = 10; shellMesh.children.forEach((c) => { c.renderOrder = 10; });
-  scene.add(shellMesh);
-  $("opt_show").textContent = "Hide shell";
+  grp.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: lineColor, depthTest: false })));
+  grp.renderOrder = 10; grp.children.forEach((c) => { c.renderOrder = 10; });
+  return grp;
+}
+let designMesh = null, DES = null;
+function clearDesign(keepData) {
+  if (designMesh) { scene.remove(designMesh); designMesh.children.forEach((c) => c.geometry.dispose()); designMesh = null; }
+  if (!keepData) { DES = null; $("opt_des").textContent = ""; $("opt_desbtns").style.display = "none"; }
+  $("opt_desshow").textContent = "Show design";
+}
+function showDesign(r) {
+  clearDesign(true);
+  DES = r;
+  designMesh = surfaceMesh(r, 0xff8a1f, 0xb34700);
+  scene.add(designMesh);
+  $("opt_desshow").textContent = "Hide design";
+  const d = r.design, s = r.shell_totals, el = INIT.ore.unit, pc = (a, b) => (b ? `${a >= b ? "+" : ""}${fx(100 * (a - b) / b, 0)}%` : "");
+  $("opt_des").innerHTML = `<b style="color:#b34700">&#9632; Design from shell ${r.shell} (RF ${fx(r.rf, 2)})</b>: ${r.info.pits} pit(s), ${r.info.benches} benches, `
+    + `road ${fx(r.info.road_m / 1000, 1)} km, inter-ramp ${fx(r.info.inter_ramp_deg, 1)}&deg; (${r.seconds} s)<br>`
+    + `Ore ${tonnes(d.ore_t)} @ ${fx(d.grade, 2)} ${el} (${pc(d.ore_t, s.ore_t)} vs shell) · waste ${tonnes(d.waste_t)} (${pc(d.waste_t, s.waste_t)}) · `
+    + `margin ${cur()} ${money(d.margin)} (shell ${money(s.margin)})`;
+  $("opt_desbtns").style.display = "";
 }
 let clsCloud = null;
 function clearClasses() { if (clsCloud) { scene.remove(clsCloud); clsCloud.geometry.dispose(); clsCloud = null; } $("opt_cls").textContent = ""; $("opt_blocks").textContent = "Ore / waste blocks"; }
@@ -563,7 +586,7 @@ function showClasses(r) {
   $("opt_blocks").textContent = "Hide ore / waste";
 }
 function selectShell(n) {
-  if (optSel !== n) clearClasses();
+  if (optSel !== n) { clearClasses(); clearDesign(); }
   optSel = n;
   document.querySelectorAll("#opt_table tr.optrow").forEach((tr) => tr.classList.toggle("sel", +tr.dataset.n === n));
   showShell(n);
@@ -617,6 +640,16 @@ $("opt_wire").onclick = () => {
   fetch("/api/optimize/export-shell", { method: "POST", body: JSON.stringify({ shell: optSel }) })
     .then((r) => r.json()).then((r) => { $("msg").textContent = r.error || "Saved: " + r.saved.join(" ; "); });
 };
+$("opt_design").onclick = () => {
+  if (optSel === null) return;
+  $("opt_des").textContent = "Designing benches, berms and roads...";
+  fetch("/api/optimize/design", { method: "POST", body: JSON.stringify({ shell: optSel, design }) })
+    .then((r) => r.json()).then((r) => { if (r.error) $("opt_des").textContent = r.error; else showDesign(r); })
+    .catch((e) => { $("opt_des").textContent = String(e); });
+};
+$("opt_desshow").onclick = () => { if (designMesh) clearDesign(true); else if (DES) showDesign(DES); };
+$("opt_dessave").onclick = () => fetch("/api/optimize/export-design", { method: "POST", body: "{}" })
+  .then((r) => r.json()).then((r) => { $("msg").textContent = r.error || "Saved: " + r.saved.join(" ; "); });
 $("opt_show").onclick = () => {
   if (shellMesh) { showShell(null); $("opt_show").textContent = "Show shell"; } else if (optSel !== null) showShell(optSel);
 };

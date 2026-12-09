@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "geomineplan"
-version = "0.5.0"
+version = "0.6.0"
 description = "Interactive open-pit design check: draw or drag a pit floor, get benched walls, ore/waste tonnes, revenue and cost, and red/yellow/green wall safety and productivity flags."
 readme = "README.md"
 requires-python = ">=3.10"
