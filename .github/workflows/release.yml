@@ -58,7 +58,7 @@ jobs:
           name: release
       - name: Build provenance (signed attestation; public repositories only)
         if: ${{ !github.event.repository.private }}
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "dist/*.whl, dist/*.tar.gz"
       - name: Create the GitHub Release
