@@ -85,7 +85,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           & $py -c "import geomineplan.app, pathlib; s = pathlib.Path(geomineplan.app.__file__).parent / 'static'; assert (s / 'index.html').exists() and (s / 'vendor' / 'three.module.min.js').exists()"
           if ($LASTEXITCODE) { exit 1 }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
