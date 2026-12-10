@@ -159,7 +159,7 @@ function gradeColor(t) { // 0..1 -> purple-blue-green-yellow
   return s[i].map((v, k) => v + (s[i + 1][k] - v) * r);
 }
 function buildOre() {
-  if (INIT.ore.x.length) oreLayer = createOreLayer(scene, INIT.ore, zRef, gradeColor, { visible: false, opacity: 1 });
+  if (INIT.ore.x.length) { oreLayer = createOreLayer(scene, INIT.ore, zRef, gradeColor, { visible: false, opacity: 1 }); oreLayer.addControls($("oreMode")); }
 }
 
 // ------------------------------------------------------------------------------------------ handles
@@ -715,7 +715,7 @@ fetch("/api/init").then((r) => r.json()).then((init) => {
   const zs = init.topo.filter((v) => v !== null);
   zRef = zs.reduce((a, b) => a + b, 0) / zs.length;
   $("pname").textContent = init.name;
-  $("pinfo").textContent = `${init.grid.nx} x ${init.grid.ny} display cells of ${init.grid.cell} m · ${init.ore.x.length} ore blocks shown`;
+  $("pinfo").textContent = `${init.grid.nx} x ${init.grid.ny} display cells of ${init.grid.cell} m · ${(init.ore.o || []).filter((v) => v === 1).length} ore + ${(init.ore.o || []).filter((v) => v === 0).length} waste blocks shown`;
   $("price_lbl").textContent = `Price ${init.ore.element} (${cur()}/${init.ore.unit === "g/t" ? "oz" : "t"})`;
   const pr = $("commodity_price"); pr.min = 0; pr.max = Math.round(init.plan.commodity_price * 2.5); pr.step = 1;
   const zmin = Math.min(...zs), zmax = Math.max(...zs), fr = $("floor_rl");

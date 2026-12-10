@@ -120,7 +120,7 @@ function gradeColor(t) {
   return s[i].map((v, k) => v + (s[i + 1][k] - v) * r);
 }
 function buildOre() {
-  if (!oreLayer) oreLayer = createOreLayer(scene, INIT.ore, zRef, gradeColor, { visible: true, opacity: 0.8 });
+  if (!oreLayer) { oreLayer = createOreLayer(scene, INIT.ore, zRef, gradeColor, { visible: true, opacity: 0.8 }); oreLayer.addControls($("oreMode")); }
   oreLayer.setMin(parseFloat($("gmin").value) || 0);
 }
 
@@ -578,7 +578,7 @@ fetch("/api/ug/init").then((r) => r.json()).then((init) => {
   const zs = init.topo.filter((v) => v !== null);
   zRef = zs.reduce((a, b) => a + b, 0) / zs.length;
   $("pname").textContent = init.name + " · underground";
-  $("pinfo").textContent = `${init.ore.x.length} ore blocks shown · Q' ${init.limits.q_prime} · min dip ${init.limits.min_dip}°`;
+  $("pinfo").textContent = `${(init.ore.o || []).filter((v) => v === 1).length} ore + ${(init.ore.o || []).filter((v) => v === 0).length} waste blocks shown · Q' ${init.limits.q_prime} · min dip ${init.limits.min_dip}°`;
   $("price_lbl").textContent = `Price ${init.ore.element} (${cur()}/${init.ore.unit === "g/t" ? "oz" : "t"})`;
   const pr = $("commodity_price"); pr.min = 0; pr.max = Math.round(init.plan.commodity_price * 3); pr.step = 1;
   const zmin = Math.min(init.ore.z.reduce((a, b) => Math.min(a, b), Infinity), ...zs), zmax = Math.max(...zs), zr = $("z");

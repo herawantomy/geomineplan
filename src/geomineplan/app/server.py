@@ -267,27 +267,52 @@ class AppState(OptimiseMixin, ProjectsMixin):
         b = p.blocks
         cfg = p.config
         main = cfg.commodities[0]
-        rev = revenue_per_tonne(b, cfg)
-        ore = b[rev > cfg.ore_cost()]
-        if "mined" in ore.columns:
-            ore = ore[ore["mined"] < 0.5]
-        if len(ore) > MAX_ORE_POINTS:
-            ore = ore.sample(MAX_ORE_POINTS, random_state=1)
+        if "mined" in b.columns:
+            b = b[b["mined"] < 0.5]
+        is_ore = revenue_per_tonne(b, cfg) > cfg.ore_cost()
         return json_safe({
             "name": p.name, "origin": [ox, oy],
             "grid": {"nx": sub.shape[1], "ny": sub.shape[0], "cell": t.cell * self.stride,
                      "x0": t.x0 - ox, "y0": t.y0 - oy},
             "topo": self._round(sub),
-            "ore": {"x": self._round((ore.x - ox).to_numpy(), 1), "y": self._round((ore.y - oy).to_numpy(), 1),
-                    "z": self._round(ore.z.to_numpy(), 1), "g": self._round(ore[main.column].to_numpy(), 2),
-                    "size": float(np.median(ore.dx)) if len(ore) else 5.0, "unit": main.unit, "element": main.column,
-                    **self._block_sizes(ore)},
+            "ore": self._block_layer(b, is_ore, main, MAX_ORE_POINTS),
             "design": design_to_dict(self.design_now()),
             "start_design": design_to_dict(p.design),
             "plan": self.plan_now(EDITABLE),
             "geotech": {k: vars(v) for k, v in cfg.geotech.items()},
             "can_save": self.project_file is not None,
         })
+
+    def _block_layer(self, b, is_ore, main, limit: int) -> dict[str, Any]:
+        """Blocks for the 3D view: up to ``limit`` ore blocks and as many waste blocks (random samples when the
+        model is larger), with an ore flag ``o`` and the model's code columns (domain, class...) for colouring."""
+        ox, oy = self.origin
+        mask = np.asarray(is_ore, bool)
+        ore, waste = b[mask], b[~mask]
+        if len(ore) > limit:
+            ore = ore.sample(limit, random_state=1)
+        if len(waste) > limit:
+            waste = waste.sample(limit, random_state=1)
+        both = pd.concat([ore, waste])
+        cat = {}
+        skip = {"x", "y", "z", "dx", "dy", "dz", "mined", main.column}
+        for c in b.columns:
+            if c in skip or len(cat) >= 6:
+                continue
+            col = both[c]
+            if col.dtype.kind in "fc" and not np.allclose(col.dropna() % 1, 0):
+                continue                                   # a real-valued column (grade, density): not a code
+            labels = sorted(col.dropna().unique().tolist(), key=lambda v: (str(type(v)), v))
+            if not 2 <= len(labels) <= 20:
+                continue
+            codes = col.map({v: i for i, v in enumerate(labels)}).fillna(len(labels)).astype(int)
+            fmt = [str(int(v)) if isinstance(v, float) and v.is_integer() else str(v) for v in labels]
+            cat[str(c)] = {"v": codes.tolist(), "labels": fmt + (["(none)"] if col.isna().any() else [])}
+        return {"x": self._round((both.x - ox).to_numpy(), 1), "y": self._round((both.y - oy).to_numpy(), 1),
+                "z": self._round(both.z.to_numpy(), 1), "g": self._round(both[main.column].to_numpy(), 2),
+                "o": [1] * len(ore) + [0] * len(waste), "cat": cat,
+                "size": float(np.median(ore.dx if len(ore) else both.dx)) if len(both) else 5.0,
+                "unit": main.unit, "element": main.column, **self._block_sizes(both)}
 
     def _block_sizes(self, ore) -> dict[str, list]:
         """Block sizes for drawing blocks at their true size; left out when every block has the same size."""
@@ -557,20 +582,15 @@ class AppState(OptimiseMixin, ProjectsMixin):
         b = p.blocks
         if "mined" in b.columns:
             b = b[b["mined"] < 0.5]
-        rev = revenue_per_tonne(b, cfg)
         zs = top.sample(b.x.to_numpy(), b.y.to_numpy())
-        ore = b[(rev > cfg.ore_cost()) & (b.z.to_numpy() < np.nan_to_num(zs, nan=np.inf))]
-        if len(ore) > MAX_ORE_POINTS * 2:
-            ore = ore.sample(MAX_ORE_POINTS * 2, random_state=1)
+        b = b[b.z.to_numpy() < np.nan_to_num(zs, nan=np.inf)]
+        is_ore = revenue_per_tonne(b, cfg) > cfg.ore_cost()
         return json_safe({
             "name": p.name, "origin": [ox, oy],
             "grid": {"nx": self._sub(t.z).shape[1], "ny": self._sub(t.z).shape[0], "cell": t.cell * self.stride,
                      "x0": t.x0 - ox, "y0": t.y0 - oy},
             "topo": self._round(self._sub(t.z)), "surface": self._round(self._sub(top.z)),
-            "ore": {"x": self._round((ore.x - ox).to_numpy(), 1), "y": self._round((ore.y - oy).to_numpy(), 1),
-                    "z": self._round(ore.z.to_numpy(), 1), "g": self._round(ore[main.column].to_numpy(), 2),
-                    "size": float(np.median(ore.dx)) if len(ore) else 5.0, "unit": main.unit, "element": main.column,
-                    **self._block_sizes(ore)},
+            "ore": self._block_layer(b, is_ore, main, MAX_ORE_POINTS * 2),
             "stopes": [stope_to_dict(s) for s in stopes],
             "development": [item_to_dict(i) for i in dev],
             "start_stopes": [stope_to_dict(s) for s in self.seed()[0]],

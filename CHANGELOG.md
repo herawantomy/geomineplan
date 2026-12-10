@@ -11,6 +11,9 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
   with its ore, grade, waste, strip ratio and EBITDA. New module `geomineplan.importsurface`
   (`read_dxf`, `surface_from_file`), endpoint `/api/import-surface`, upload kind `surface`.
 - Click the headline to switch between EBITDA and margin (remembered in the browser), on both pages.
+- **Block model view**: colour by grade, ore / waste or any code column (domain, resource class...), with a
+  legend; "waste blocks too" adds the blocks below the cut-off. The view payload `ore` now holds ore and waste
+  blocks with an ore flag `o` and the code columns in `cat`.
 
 ### Changed
 - Open dialog: the topography field is shown from the start, not only after a block model is chosen.

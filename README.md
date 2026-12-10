@@ -205,6 +205,19 @@ its ore, grade, waste, strip ratio and EBITDA (or margin) at the prices and cost
 The file must be in the project coordinates. The pit is never above the ground: where the file is higher, or has
 no data, the topography is kept. **Hide pit** / **Remove** clear it; the dragged design is not changed.
 
+## Block model view
+
+**Block model** (bottom of the side panel, both pages) shows the blocks as dots or at their real size, with a
+legend at the bottom left. **Colour** picks:
+
+- **grade** of the main commodity (log scale, top of the scale at the 98th percentile of the ore blocks);
+- **ore / waste**: ore = revenue above processing + G&A at the prices when the project opened, waste below;
+- any **code column** of the block model (2 to 20 distinct values, e.g. domain, resource class, rock type).
+
+**waste blocks too** adds the blocks below the cut-off (ore and waste are each a random sample of up to 25,000
+blocks on the pit page and 50,000 on the underground page when the model is larger). Blocks already mined, and on
+the underground page blocks above the pit, are left out.
+
 ## Headline: EBITDA or margin
 
 Click the headline figure (top left, both pages) to switch between **EBITDA** (with the EBITDA settings) and

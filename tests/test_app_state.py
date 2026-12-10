@@ -84,3 +84,14 @@ def test_pit_and_underground_share_state(tmp_path: Path):
         u = st.underground_payload()
         assert abs(min(c[2] for c in u["stopes"][0]["corners"]) - (moved[0]["z"] - moved[0]["height"] / 2)) < 1e-6
     assert "error" in st.state_save_payload({})                                     # demo has no project file
+
+
+def test_block_layer_has_waste_flag_and_code_columns(tmp_path: Path):
+    p = demo_project()
+    p.blocks["domain"] = (p.blocks.x > p.blocks.x.median()).astype(int) + 1     # a code column like a domain
+    st = AppState(p, tmp_path)
+    ore = st.init_payload()["ore"]
+    n = len(ore["x"])
+    assert len(ore["o"]) == n and set(ore["o"]) == {0, 1}                   # ore and waste blocks, flagged
+    assert ore["cat"]["domain"]["labels"] == ["1", "2"] and len(ore["cat"]["domain"]["v"]) == n
+    assert all(c not in ore["cat"] for c in ("x", "y", "z", ore["element"]))  # coordinates and grade are not codes
