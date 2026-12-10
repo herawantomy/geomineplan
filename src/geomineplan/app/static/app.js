@@ -6,7 +6,7 @@ import { bindViewKeys } from "./views.js";
 import { createOreLayer } from "./ore.js";
 import { createWallEditor } from "./wall.js";
 import { addLoadButton } from "./saves.js";
-import { addOpenButton, uploadFile } from "./open.js";
+import { addOpenButton, addReplacePanel, uploadFile } from "./open.js";
 import { headLabel, headToggle, headValue } from "./headline.js";
 
 const $ = (id) => document.getElementById(id);
@@ -426,6 +426,7 @@ $("toggleUG").onclick = () => { ugGroup.visible = !ugGroup.visible; };
 $("saveState").onclick = () => saveState({ design, plan });
 addLoadButton();
 addOpenButton();
+addReplacePanel();
 headToggle($("smargin"), () => { if (lastRes) show(lastRes); if (IMP) showImported(IMP); });
 
 // ------------------------------------------------------------------------------------------ shared save + underground

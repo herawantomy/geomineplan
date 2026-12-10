@@ -71,7 +71,7 @@ async function openDialog() {
   const list = await fetch("/api/projects").then((r) => r.json()).catch(() => ({ projects: [] }));
   q("o_root").textContent = list.root ? `Projects folder: ${list.root}` : "";
   const L = q("o_list"); L.innerHTML = "";
-  const demo = document.createElement("button"); demo.textContent = "Demo (made-up deposit)"; L.appendChild(demo);
+  const demo = document.createElement("button"); demo.textContent = "Demo"; demo.title = "A made-up deposit to try the app"; L.appendChild(demo);
   demo.onclick = async () => { msg("opening the demo..."); const r = await post("/api/projects/open", { demo: true });
     if (r.error) msg(r.error, "err"); else location.reload(); };
   for (const p of list.projects || []) {
@@ -137,4 +137,93 @@ async function openDialog() {
     q("o_create").disabled = false;
     if (r.error) msg(r.error, "err"); else { msg("opened - loading...", "ok"); location.reload(); }
   };
+}
+
+// ---- side panel: put a new block model and / or topography into the open project (not a new project)
+const RCSS = `
+.rpl .f { display:grid; grid-template-columns:110px 1fr; gap:6px; align-items:center; margin:3px 0; font-size:12px; }
+.rpl .f input[type=file] { font-size:11px; max-width:100%; }
+.rpl .cols .f { grid-template-columns:110px 1fr auto; }
+.rpl .cols select { max-width:120px; }
+.rpl .err { color:#c0392b; } .rpl .ok { color:#1e7e34; }`;
+export async function addReplacePanel() {
+  const link = document.querySelector("#panel a.mode");
+  if (!link || document.getElementById("r_box")) return;
+  const r0 = await fetch("/api/projects/needs").then((r) => r.json()).catch(() => ({ error: "x" }));
+  const box = document.createElement("div"); box.id = "r_box"; box.className = "rpl";
+  if (r0.error) {
+    box.innerHTML = `<h2>Block model &amp; topography</h2><div class="hint">The demo keeps its own data: use Open to make a project from your files.</div>`;
+    link.after(box); return;
+  }
+  const st = document.createElement("style"); st.textContent = RCSS; document.head.appendChild(st);
+  const cur = r0.files || {};
+  box.innerHTML = `<h2>Block model &amp; topography</h2>
+    <div class="hint">Now: ${cur.blocks || "?"} &middot; ${cur.topography || "?"}. Choose a new file to replace it in this project;
+      design, costs, EBITDA settings and saves stay, old files are kept. Press Save first.</div>
+    <div class="f"><label>New block model</label><input type="file" id="r_bm" accept=".csv,.dat"></div>
+    <div class="hint" id="r_bminfo"></div>
+    <div class="cols" id="r_cols"></div>
+    <div class="f"><label>New topography</label><input type="file" id="r_topo" accept=".csv,.tridb"></div>
+    <div class="hint" id="r_topoinfo"></div>
+    <div class="btns"><button class="primary" id="r_go" disabled>Replace and reload</button></div>
+    <div class="hint" id="r_msg"></div>`;
+  link.after(box);
+  const q = (id) => box.querySelector("#" + id);
+  const msg = (t, cls = "") => { q("r_msg").className = "hint " + cls; q("r_msg").textContent = t; };
+  const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  const upload = async (kind, file) => {
+    msg(`uploading ${file.name} (${(file.size / 1e6).toFixed(1)} MB)...`);
+    try { const r = await uploadFile(kind, file); msg(""); return r; } catch (e) { msg(e.message, "err"); return null; }
+  };
+  // ---- replace the block model / topography of the open project
+  let rbm = null, rtopo = null;
+  const needs = r0.needs;
+  const rReady = () => { q("r_go").disabled = !(rbm || rtopo); };
+  q("r_bm").onchange = async (e) => {
+    const f = e.target.files[0]; rbm = null; q("r_cols").innerHTML = ""; q("r_bminfo").textContent = ""; rReady();
+    if (!f) return;
+    rbm = await upload("blocks", f); if (!rbm) return;
+    q("r_bminfo").textContent = `${rbm.rows.toLocaleString()} blocks, ${rbm.columns.length} columns - match the columns the project uses:`;
+    const low = (c) => String(c).toLowerCase();
+    const guess = (n) => rbm.guess[n] || rbm.columns.find((c) => low(c) === low(n))
+      || (n === "mined" ? null : rbm.columns.find((c) => low(c).startsWith(low(n)))) || "";
+    q("r_cols").innerHTML = needs.map((n) => {
+      const g = guess(n.name);
+      const num = ["dx", "dy", "dz"].includes(n.name) ? (rbm.block_size[n.name] ?? "") : n.label.startsWith("density") ? 2.7 : null;
+      const extra = num === null ? "" : `<input type="number" step="any" id="r_n_${n.name}" value="${num}" title="used when no column is picked" style="width:70px">`;
+      const opts = `<option value="">(none)</option>` + rbm.columns.map((c) => `<option${c === g ? " selected" : ""}>${c}</option>`).join("");
+      return `<div class="f" style="grid-template-columns:130px 1fr auto"><label>${n.label}${n.required ? "" : " (optional)"}</label><select id="r_c_${n.name}" data-n="${n.name}">${opts}</select>${extra}</div>`;
+    }).join("");
+    rReady();
+  };
+  q("r_topo").onchange = async (e) => {
+    const f = e.target.files[0]; rtopo = null; q("r_topoinfo").textContent = ""; rReady();
+    if (!f) return;
+    rtopo = await upload("topo", f);
+    q("r_topoinfo").textContent = rtopo ? `${rtopo.name} (${rtopo.mb} MB) ready` : ""; rReady();
+  };
+  q("r_go").onclick = async () => {
+    const body = { blocks: rbm ? rbm.file : null, topo: rtopo ? rtopo.file : null };
+    if (rbm) {
+      const columns = {}, size = [];
+      let density = null;
+      for (const n of needs) {
+        const v = q(`r_c_${n.name}`).value, numEl = q(`r_n_${n.name}`);
+        if (v) { columns[n.name] = v; continue; }
+        if (["dx", "dy", "dz"].includes(n.name) && parseFloat(numEl.value) > 0) continue;
+        if (numEl && n.label.startsWith("density") && parseFloat(numEl.value) > 0) { density = parseFloat(numEl.value); continue; }
+        if (n.required) { msg(`pick the column for ${n.label}`, "err"); return; }
+      }
+      for (const k of ["dx", "dy", "dz"]) size.push(parseFloat(q(`r_n_${k}`).value) || 0);
+      const dn = needs.find((n) => n.label.startsWith("density"));
+      if (density && dn && dn.name !== "density") { msg(`the project reads density from the column '${dn.name}': pick a column`, "err"); return; }
+      Object.assign(body, { columns, block_size: size.every((v) => v > 0) ? size : null, density });
+    }
+    msg("replacing (reading the files, checking they overlap)...");
+    q("r_go").disabled = true;
+    const r = await post("/api/projects/replace", body);
+    q("r_go").disabled = false;
+    if (r.error) msg(r.error, "err"); else { msg("replaced - loading...", "ok"); location.reload(); }
+  };
+
 }

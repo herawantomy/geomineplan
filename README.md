@@ -65,6 +65,16 @@ In the app press **Open** (top bar, both pages):
    placeholder costs and slope limits, and draws a rough starting pit over the paying blocks. Drag it or run the
    optimiser, set your own costs and slopes, and press **Save**.
 
+The block model and topography must be in the same coordinates: when the topography covers less than half of
+the block model, the app stops and shows both extents (e.g. a block model on a local mine grid with a topography in
+UTM).
+
+**Block model & topography** (side panel, under the page switch, both pages) puts a new block model and / or topography
+into the open project instead of making a new one: match the new model's columns to the ones the project uses
+(grade, density, geotech domain...) and press **Replace and reload**. The design, prices, costs, EBITDA settings
+and saved versions stay; the new files are copied next to the project file with a time stamp and the old ones stay
+in the folder. Press **Save** first, as changes not saved are dropped when the project reloads.
+
 Without a topography file the ground is the top of the block model (only right for a full model). The same from
 the command line:
 

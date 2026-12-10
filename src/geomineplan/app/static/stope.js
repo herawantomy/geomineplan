@@ -6,7 +6,7 @@ import { bindViewKeys } from "./views.js";
 import { createOreLayer } from "./ore.js";
 import { headLabel, headToggle, headValue } from "./headline.js";
 import { addLoadButton } from "./saves.js";
-import { addOpenButton } from "./open.js";
+import { addOpenButton, addReplacePanel } from "./open.js";
 import { createHistory } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
@@ -505,6 +505,7 @@ $("delDev").onclick = () => { rec(); dev.del(); };
 $("copyDev").onclick = () => copyDev("beside");
 addLoadButton();
 addOpenButton();
+addReplacePanel();
 
 // Ctrl+C copies the picked stope or tunnel; Ctrl+V pastes a copy where the mouse points (same depth)
 let clip = null, lastPointer = null;

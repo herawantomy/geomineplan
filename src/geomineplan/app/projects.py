@@ -94,6 +94,42 @@ class ProjectsMixin:
         info["name"] = str(body.get("label") or info["file"])
         return {"idx": idx.tolist(), "z": self._round(z.ravel()[idx]), "totals": tot, "info": info}
 
+    def needs_payload(self) -> dict[str, Any]:
+        """What the open project needs from a replacement block model (for the column list)."""
+        from ..newproject import project_needs
+
+        if self.project_file is None:
+            return {"error": "the demo cannot take other files - create a new project instead"}
+        import yaml
+
+        with open(self.project_file, encoding="utf-8") as fh:
+            inputs = (yaml.safe_load(fh) or {}).get("inputs") or {}
+        return {"project": self.project.name, "needs": project_needs(self.project_file),
+                "files": {k: inputs.get(k) for k in ("blocks", "topography")}}
+
+    def replace_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Swap the block model and / or topography of the open project; design, costs and saves stay."""
+        from ..newproject import replace_inputs
+
+        if self.project_file is None:
+            return {"error": "the demo cannot take other files - create a new project instead"}
+        up = self.root / UPLOADS
+        files = {}
+        for k in ("blocks", "topo"):
+            v = body.get(k)
+            files[k] = up / Path(str(v)).name if v else None
+            if files[k] is not None and not files[k].is_file():
+                return {"error": f"the {k} upload is missing - choose it again"}
+        size = body.get("block_size")
+        try:
+            out = replace_inputs(self.project_file, files["blocks"], files["topo"], columns=body.get("columns") or {},
+                                 block_size=[float(v) for v in size] if size else None,
+                                 density=float(body["density"]) if body.get("density") else None, move=True)
+        except (ValueError, KeyError) as e:
+            return {"error": str(e)}
+        self.switch(load_project(self.project_file), self.project_file)
+        return {"replaced": out}
+
     def create_payload(self, body: dict[str, Any]) -> dict[str, Any]:
         up = self.root / UPLOADS
         blocks = up / Path(str(body.get("blocks", ""))).name

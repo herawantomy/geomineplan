@@ -15,8 +15,19 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
   legend; "waste blocks too" adds the blocks below the cut-off. The view payload `ore` now holds ore and waste
   blocks with an ore flag `o` and the code columns in `cat`.
 
+- **Block model & topography** (side panel, both pages): a new block model and / or topography for the open project, with
+  its columns matched to the ones the project uses; design, costs, EBITDA settings and saves stay, old files are
+  kept. `newproject.replace_inputs`, `newproject.project_needs`, endpoints `/api/projects/needs` and
+  `/api/projects/replace`.
+
 ### Changed
-- Open dialog: the topography field is shown from the start, not only after a block model is chosen.
+- Open dialog: the topography field is shown from the start, not only after a block model is chosen; the demo
+  button is just "Demo".
+
+### Fixed
+- A topography in other coordinates than the block model (e.g. UTM against a local grid) made a project where
+  every figure was 0 without a warning. Creating or replacing now stops with both extents
+  (`newproject.check_overlap`), and the uploads stay for the next try.
 
 ## 0.8.0 - 2026-12-09
 

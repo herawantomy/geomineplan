@@ -662,6 +662,8 @@ def make_handler(state: AppState):
                     return self._json(json_safe(state.underground_payload()))
             if path == "/api/projects":
                 return self._json(state.projects_payload())
+            if path == "/api/projects/needs":
+                return self._json(json_safe(state.needs_payload()))
             if path == "/api/ug/init":
                 with state.lock:
                     return self._json(state.ug_init_payload())
@@ -715,6 +717,8 @@ def make_handler(state: AppState):
                         return self._json(state.open_payload(body))
                     if self.path == "/api/import-surface":
                         return self._json(json_safe(state.import_surface_payload(body)))
+                    if self.path == "/api/projects/replace":
+                        return self._json(json_safe(state.replace_payload(body)))
                     if self.path == "/api/projects/create":
                         return self._json(state.create_payload(body))
                     if self.path == "/api/ug/save":

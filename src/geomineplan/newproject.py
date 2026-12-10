@@ -163,6 +163,26 @@ def _plan_dict(grade: str, unit: str, price: float, recovery: float, model_type:
     }
 
 
+def check_overlap(blocks: pd.DataFrame, topo: Grid, min_share: float = 0.5) -> float:
+    """Share of the block columns (x, y) that the topography covers; refuse when it is below ``min_share``.
+
+    Raises:
+        ValueError: the two files are in different coordinates or areas (both extents are given).
+    """
+    xy = blocks[["x", "y"]].drop_duplicates()
+    share = float(np.isfinite(topo.sample(xy.x.to_numpy(float), xy.y.to_numpy(float))).mean()) if len(xy) else 0.0
+    if share < min_share:
+        ny, nx = topo.shape
+        tz = topo.z[np.isfinite(topo.z)]
+        raise ValueError(
+            f"the topography covers only {100 * share:.0f} % of the block model - are both in the same coordinates? "
+            f"Block model x {blocks.x.min():,.0f} to {blocks.x.max():,.0f}, y {blocks.y.min():,.0f} to {blocks.y.max():,.0f}, "
+            f"RL {blocks.z.min():,.0f} to {blocks.z.max():,.0f}; topography x {topo.x0:,.0f} to {topo.x0 + (nx - 1) * topo.cell:,.0f}, "
+            f"y {topo.y0:,.0f} to {topo.y0 + (ny - 1) * topo.cell:,.0f}, RL {tz.min():,.0f} to {tz.max():,.0f}. "
+            "Use a topography in the block model's coordinates, or leave it empty to use the top of the block model.")
+    return share
+
+
 def create_project(folder: str | Path, blocks_file: str | Path, topo_file: str | Path | None = None, *,
                    grade: str, unit: str = "g/t", price: float = 2300.0, recovery: float = 0.9,
                    columns: dict[str, str] | None = None, block_size: list[float] | None = None,
@@ -208,7 +228,7 @@ def create_project(folder: str | Path, blocks_file: str | Path, topo_file: str |
             (shutil.move if move else shutil.copyfile)(str(src), str(dst))
         return dst.name
 
-    inputs: dict[str, Any] = {"blocks": place(blocks_file, "block_model")}
+    inputs: dict[str, Any] = {}
     cols = {k: v for k, v in (columns or {}).items() if v and k in STANDARD and k != v}
     if cols:
         inputs["columns"] = cols
@@ -216,13 +236,17 @@ def create_project(folder: str | Path, blocks_file: str | Path, topo_file: str |
         inputs["block_size"] = [float(v) for v in block_size]
     if density:
         inputs["density"] = float(density)
-    blocks = _read_blocks(folder / inputs["blocks"], inputs)
+    # read and check everything from the source files first, so a refused project leaves the uploads in place
+    blocks = _read_blocks(Path(blocks_file), inputs)
     missing = [c for c in ("x", "y", "z", "dx", "dy", "dz", "density", grade) if c not in blocks.columns]
     if missing:
         raise ValueError(f"block model: no column for {', '.join(missing)} - pick them in the column list")
+    topo = _read_topography(Path(topo_file), inputs) if topo_file is not None else None
+    if topo is not None:
+        check_overlap(blocks, topo)
+    inputs = {"blocks": place(blocks_file, "block_model"), **inputs}
     if topo_file is not None:
         inputs["topography"] = place(topo_file, "topography")
-        topo = _read_topography(folder / inputs["topography"], inputs)
     else:
         topo = topo_from_blocks(blocks)
         pts = pd.DataFrame({"x": topo.mesh()[0].ravel(), "y": topo.mesh()[1].ravel(), "z": topo.z.ravel()})
@@ -291,4 +315,112 @@ def list_projects(root: str | Path) -> list[dict[str, str]]:
             continue
         if isinstance(d, dict) and "inputs" in d and "design" in d:
             out.append({"file": str(f.relative_to(root)).replace("\\", "/"), "name": str(d.get("name", f.stem))})
+    return out
+
+
+def project_needs(project_file: str | Path) -> list[dict[str, Any]]:
+    """Block-model columns an existing project uses: ``[{name, label, required}]`` (standard names)."""
+    from .config import config_from_dict
+
+    with open(project_file, encoding="utf-8") as fh:
+        d = yaml.safe_load(fh) or {}
+    cfg = config_from_dict(d.get("plan", {}))
+    out = [{"name": k, "label": k, "required": True} for k in ("x", "y", "z", "dx", "dy", "dz")]
+    for c in cfg.commodities:
+        out.append({"name": c.column, "label": f"grade {c.column} ({c.unit})", "required": True})
+    out.append({"name": cfg.density_column, "label": f"density ({cfg.density_column})", "required": True})
+    out.append({"name": cfg.domain_column, "label": f"geotech domain ({cfg.domain_column})", "required": False})
+    out.append({"name": "mined", "label": "mined flag (mined)", "required": False})
+    seen, uniq = set(), []
+    for n in out:
+        if n["name"] not in seen:
+            seen.add(n["name"])
+            uniq.append(n)
+    return uniq
+
+
+def replace_inputs(project_file: str | Path, blocks_file: str | Path | None = None, topo_file: str | Path | None = None,
+                   *, columns: dict[str, str] | None = None, block_size: list[float] | None = None,
+                   density: float | None = None, move: bool = False) -> dict[str, Any]:
+    """Put a new block model and / or topography into an existing project; design, costs and saves stay.
+
+    The new files are copied next to the project file with a time stamp (``block_model_<time>.csv``,
+    ``topography_<time>.csv``); the old files stay where they are (nothing is deleted) and the project file
+    points to the new ones. When the topography changes, a separate optimiser ground (``topography_optimise``)
+    is dropped, so the optimiser uses the new topography.
+
+    Args:
+        project_file: the project YAML.
+        blocks_file: new block model (CSV or .DAT), or ``None`` to keep the current one.
+        topo_file: new topography (grid CSV or .tridb), or ``None`` to keep the current one.
+        columns: ``{standard name: your column}`` for the new block model (see :func:`project_needs`).
+        block_size: ``[dx, dy, dz]`` when the new model has no size columns.
+        density: one density when the new model has no density column.
+        move: move the files instead of copying them.
+
+    Returns:
+        ``{"blocks": new file or None, "topography": new file or None, "overlap": share}``.
+
+    Raises:
+        ValueError: nothing given, missing columns, or the topography does not cover the block model.
+    """
+    from datetime import datetime
+
+    from .project import _read_blocks, _read_topography, _replace_section
+
+    if blocks_file is None and topo_file is None:
+        raise ValueError("choose a block model or a topography (or both)")
+    pf = Path(project_file)
+    folder = pf.parent
+    with open(pf, encoding="utf-8") as fh:
+        d = yaml.safe_load(fh) or {}
+    old = dict(d.get("inputs") or {})
+    new = dict(old)
+    if blocks_file is not None:
+        for k in ("columns", "block_size", "density"):
+            new.pop(k, None)
+        cols = {k: v for k, v in (columns or {}).items() if v and k != v}
+        if cols:
+            new["columns"] = cols
+        if block_size:
+            new["block_size"] = [float(v) for v in block_size]
+        if density:
+            new["density"] = float(density)
+        blocks = _read_blocks(Path(blocks_file), new)
+    else:
+        blocks = _read_blocks(folder / old["blocks"], old)
+    need = [n["name"] for n in project_needs(pf) if n["required"]]
+    missing = [c for c in need if c not in blocks.columns]
+    if missing:
+        raise ValueError(f"block model: no column for {', '.join(missing)} - pick them in the column list")
+    if topo_file is not None:
+        new.pop("topography_name", None)
+        new.pop("topography_optimise", None)
+        topo = _read_topography(Path(topo_file), new)
+    else:
+        topo = _read_topography(folder / old["topography"], old)
+    share = check_overlap(blocks, topo)
+
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+    def place(src: str | Path, stem: str) -> str:
+        src = Path(src)
+        dst = folder / f"{stem}_{stamp}{src.suffix.lower()}"
+        (shutil.move if move else shutil.copyfile)(str(src), str(dst))
+        return dst.name
+
+    out: dict[str, Any] = {"blocks": None, "topography": None, "overlap": round(share, 3)}
+    if blocks_file is not None:
+        new["blocks"] = out["blocks"] = place(blocks_file, "block_model")
+    if topo_file is not None:
+        new["topography"] = out["topography"] = place(topo_file, "topography")
+    note = f"  # replaced {datetime.now():%d/%m/%Y %H:%M}; earlier: " + ", ".join(
+        f"{k} {old[k]}" for k in ("blocks", "topography") if k in old and old.get(k) != new.get(k))
+    order = ["topography", "topography_name", "topography_optimise", "cell", "blocks", "columns", "block_size", "density"]
+    keys = [k for k in order if k in new] + [k for k in new if k not in order]
+    block = ["inputs:" + note]
+    for k in keys:
+        block.append("  " + yaml.safe_dump({k: new[k]}, default_flow_style=True, sort_keys=False, width=200).strip()[1:-1])
+    lines = pf.read_text(encoding="utf-8").splitlines()
+    pf.write_text("\n".join(_replace_section(lines, "inputs", block)) + "\n", encoding="utf-8")
     return out
