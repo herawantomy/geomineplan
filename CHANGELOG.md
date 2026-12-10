@@ -6,6 +6,18 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 ## Unreleased
 
 ### Added
+- Underground page: the stope stability and design-check tables say what they show - full column names with units
+  (hydraulic radius, stability number N', stable up to, caves above), a one-line explanation, a **Limit** column for
+  every check (crown pillar, rib pillar, width, dip, margin) and a colour key; hover a row for details.
+- **Waste dumps and stockpiles** (side panel group "Dumps & stockpiles"): draw the toe line on the map; lifts,
+  face angle, berms and top RL; loose volume, in-situ tonnes held (swell, density), height, backfill in a pit and a
+  rough haul from the nearest pit; pit waste against dump room; **Fit to pit waste** finds the top RL; export as DXF,
+  `.tridb` and CSV. Saved as `landforms:` in the project file. New module `geomineplan.landform` (`Landform`,
+  `build`, `fit_top_rl`, `export_landforms`), endpoints `/api/landforms` and `/api/landforms/export`.
+  Edit on the map like a pit (drag corners, add / remove corners, drag the top cone for the top RL). Berms sit at
+  absolute levels (horizontal all round) and the dump drapes over higher ground inside the toe line. An **Overall angle** box shows and sets the
+  toe-to-crest angle (it sets the berm width), and a note gives the highest point the slopes allow and warns when
+  the top RL is above it.
 - **Existing pit** (Design panel): show a pit shell or pit design from another program - DXF (3DFACE, polyface
   mesh, or crest/toe strings triangulated and clipped to the crest), `.tridb` or `x, y, z` grid CSV - in purple
   with its ore, grade, waste, strip ratio and EBITDA. New module `geomineplan.importsurface`
@@ -20,7 +32,22 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
   kept. `newproject.replace_inputs`, `newproject.project_needs`, endpoints `/api/projects/needs` and
   `/api/projects/replace`.
 
+- **Several pits** in one project: pit selector, **Draw pit** (click the floor corners on the map), rename and
+  remove; per-pit table in Result; totals from the combined pit surface (shared ground counted once). Project
+  files keep pit 1 in `design:` and the others in a new `more_pits:` section; `Project.more_pits`,
+  `Project.pits`, `evaluate.evaluate_pits`.
+
+- A pit that reaches the edge of the topography (or a hole in it) gets a yellow "topography edge" floor check;
+  optimiser shells cut at the edge of the pit-design topography are marked in the shell table
+  (`evaluate.touches_edge`).
+
 ### Changed
+- Block model view: **grade classes** are the default colouring (blue to magenta, rounded limits from the ore
+  grades, editable in the panel, block count per class in the legend); continuous grade stays as an option.
+- New look: flat, neutral theme with one grouped top toolbar (Open, Save, Load, Draw pit, Undo, Redo) using line
+  icons instead of emoji; in narrow windows the toolbar shows icons only and the headline moves below it.
+- Side panel in collapsible groups by task on both pages (open / closed remembered), with Open all / Close all.
+- **Dark mode**: moon / sun switch in the toolbar (first time follows the system setting); the 3D sky follows it.
 - Open dialog: the topography field is shown from the start, not only after a block model is chosen; the demo
   button is just "Demo".
 

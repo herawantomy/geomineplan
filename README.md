@@ -149,6 +149,9 @@ design:
   berm: 6
   ramp_width: 20
   ramp_grade: 10
+landforms:                       # optional waste dumps and stockpiles (drawn in the app)
+  - {name: west dump, kind: dump, footprint: [[300, 200], [450, 200], [450, 380], [300, 380]], top_rl: 360,
+     lift_height: 20, slope: 37, berm: 15, swell: 1.3, density: 2.7}
 ```
 
 ## How it works
@@ -201,6 +204,65 @@ study's benches and road, the pit came within 2-3 % of the study's design pit in
 footprint area. Road switchbacks, pit exits and roads between pits are not drawn, so treat the result as a check
 of the shell and a starting outline, not as the final design.
 
+## Layout
+
+The side panel is in groups that open and close with a click (**Open all** / **Close all** at the top); the app
+remembers which ones you left open. Pit page: **Pits & design**, **Results** (per pit, totals, walls, floor &
+ramp, benches, report), **View** (block model, colours, scene), **Prices & costs** (with EBITDA settings),
+**Pit optimiser**, **Compare & import**, **Project data** (replace block model / topography). Underground page:
+**Stope**, **Development** (with its rules), **Results**, **View**, **Prices & costs**, **Rock & pillars**,
+**Project data**. The top toolbar holds Open, Save, Load, Draw pit, Undo, Redo and the **light / dark** switch
+(the first time it follows the Windows setting).
+
+## Several pits
+
+A project can hold any number of pits (e.g. a north and a south pit). At the top of the Design panel:
+
+- **Pit** picks the pit the sliders and handles edit; **Pit name** renames it;
+- **Draw pit** (also in the top bar) draws a new one: click the corners of its floor on the map, double-click or Enter to finish
+  (Backspace removes the last corner, Esc cancels). The new pit takes the slopes and road of the selected pit and
+  a floor three benches below its lowest corner; set the floor RL and drag the corners from there;
+- **Remove pit** takes the selected pit out (Undo brings it back).
+
+The **Result** table lists every pit on its own (ore, grade, waste, EBITDA or margin, status; click a row to edit
+that pit). The headline and the totals come from all pits together, with ground shared by two overlapping pits
+counted once. A pit that reaches the edge of the topography gets a yellow **topography edge** check (it is cut
+there and tonnes beyond are missing); optimiser shells cut at that edge are marked &#9986; in the shell table.
+**Save** writes pit 1 as `design:` and the others as `more_pits:` in the project file, so older
+project files open unchanged.
+
+## Waste dumps and stockpiles
+
+The **Dumps & stockpiles** group of the side panel adds earthworks next to the pits:
+
+- **Draw dump** / **Draw stockpile**: click the corners of the toe line on the map, double-click or Enter to finish
+  (Backspace removes the last corner, Esc cancels). A new dump is raised at once until it holds the pit waste that
+  the other dumps do not hold (or as high as its slopes allow); a new stockpile gets one lift;
+- **edit on the map** like the pit: drag the orange corners of the selected landform, drag a small pale ball to add
+  a corner, right-click a corner to remove it, and drag the brown cone up or down for the top RL (or type the
+  values in the boxes); Undo takes each step back;
+- every landform is built in lifts: **lift height**, **face angle** (angle of repose, about 37&deg;) and **berm width**
+  between lifts (0 = one continuous face), cut flat at the **top RL** (empty = as high as the slopes allow). The dump
+  rises from the drawn toe line at its overall slope and drapes over any ground that is higher (a ridge inside the
+  footprint starts the slope again from its own height); the crest lines are smoothed over half a lift width and
+  every berm sits at an absolute level (top RL minus whole lifts), so berms are horizontal all round like pit
+  benches. On a hillside the lower lifts are buried where the ground is higher. Over a pit it fills the pit first
+  (reported as backfill);
+- **Overall angle** shows the toe-to-crest angle of the selected landform (faces plus berms) and can be typed: the
+  berm width is then set to give that angle (up to the face angle, no berms). Below it the panel gives the highest
+  point the slopes allow and warns when the top RL is set above it: a landform is only as high as about half its
+  narrowest width &times; tan(overall angle), so widen the footprint or steepen the overall angle to go higher;
+- **Fit to pit waste** sets the top RL again after the pits or the other dumps changed;
+- the table gives each one's loose **volume**, the in-situ tonnes it **holds** (volume / swell &times; density),
+  its height and a rough **haul**: the straight line from the nearest pit plus the ramp needed to climb from the pit
+  floor to half the dump height at that pit's ramp grade. Below it: pit waste against the room in all dumps;
+- **Export DXF + tridb** writes each landform as a DXF (3DFACE) and all of them in one `.tridb`, with a CSV of
+  volumes, into the output folder.
+
+Dumps are brown and stockpiles grey in the 3D view; **Save** keeps them as `landforms:` in the project file.
+Defaults: dump 20 m lifts, 37&deg; faces, 15 m berms (about 26&deg; overall), swell 1.3, the plan's waste density;
+stockpile 10 m lifts, no berm, swell 1.2, the ore density. Haul distance is a straight-line estimate, not a road design.
+
 ## Existing pit from another program
 
 **Existing pit** (Design panel) shows a pit shell or pit design made elsewhere in purple over the topography, with
@@ -220,7 +282,11 @@ no data, the topography is kept. **Hide pit** / **Remove** clear it; the dragged
 **Block model** (bottom of the side panel, both pages) shows the blocks as dots or at their real size, with a
 legend at the bottom left. **Colour** picks:
 
-- **grade** of the main commodity (log scale, top of the scale at the 98th percentile of the ore blocks);
+- **grade classes** (default): blue for low grade through green, yellow, orange and red to magenta for the
+  highest, as in mining software. The class limits start as rounded values from the ore grades (e.g. 1, 1.5, 2,
+  2.5, 4, 7.5 g/t) and can be typed in the panel (`0.5, 1, 2, 5, 10`; empty = automatic); the legend lists every
+  class with its number of blocks;
+- **grade (continuous)** of the main commodity (log scale, top of the scale at the 98th percentile of the ore blocks);
 - **ore / waste**: ore = revenue above processing + G&A at the prices when the project opened, waste below;
 - any **code column** of the block model (2 to 20 distinct values, e.g. domain, resource class, rock type).
 

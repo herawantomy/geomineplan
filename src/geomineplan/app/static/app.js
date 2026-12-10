@@ -7,7 +7,23 @@ import { createOreLayer } from "./ore.js";
 import { createWallEditor } from "./wall.js";
 import { addLoadButton } from "./saves.js";
 import { addOpenButton, addReplacePanel, uploadFile } from "./open.js";
-import { headLabel, headToggle, headValue } from "./headline.js";
+import { decorateToolbar } from "./icons.js";
+import { addThemeButton, initTheme, organisePanel } from "./panel.js";
+import { headLabel, headMode, headToggle, headValue } from "./headline.js";
+
+initTheme();
+const PANEL_SPEC = [
+  { key: "design", title: "Pits & design", open: true, parts: [{ sec: "Design" }] },
+  { key: "dumps", title: "Dumps & stockpiles", open: false, parts: [{ sec: "Dumps" }] },
+  { key: "results", title: "Results", open: true, parts: [{ sec: "Result" }, { sec: "Walls", sub: "Walls" },
+    { sec: "Floor", sub: "Floor & ramp" }, { sec: "Benches", sub: "Benches" }, { ids: ["save", "reset"], btns: true, sub: "Report" }] },
+  { key: "view", title: "View", open: true, parts: [{ ids: ["toggleOre", "oreMode", "oreBy"], btns: true, sub: "Block model" },
+    { ids: ["oreWaste", "oreBreaksRow"], row: true }, { ids: ["toggleUG", "topView"], btns: true, sub: "Scene" }] },
+  { key: "cost", title: "Prices & costs", open: false, parts: [{ sec: "Price" }, { sec: "EBITDA", sub: "EBITDA settings" }] },
+  { key: "opt", title: "Pit optimiser", open: false, parts: [{ sec: "Optimise" }] },
+  { key: "compare", title: "Compare & import", open: false, parts: [{ ids: ["imp_file", "imp_msg", "imp_btns"], row: true, sub: "Existing pit from another program" }] },
+  { key: "data", title: "Project data", open: false, parts: [{ ids: ["r_box"], strip: true, sub: "Block model & topography" }] },
+];
 
 const $ = (id) => document.getElementById(id);
 // Toy-world palette (bright grass, warm sand benches, candy status tints) in linear-ish sRGB 0..1.
@@ -18,7 +34,7 @@ const PAL = {
   status: { 2: hex(0x48d16a), 3: hex(0xffc93c), 4: hex(0xff5a4a) },
 };
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-let INIT, design, initialDesign, plan, zRef = 0;
+let INIT, design, initialDesign, plan, zRef = 0, pits = [], sel = 0, initialPits = [];
 let terrain, oreLayer = null, floorLine, rlHandle, detailMesh = null, ZMIN = 0, ZMAX = 1, coarseIndex = null;
 let handles = [], mids = [], labels = [];
 let inFlight = false, pending = false, lastResult = null;
@@ -31,13 +47,17 @@ renderer.setPixelRatio(window.devicePixelRatio);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = (() => { // soft sky gradient
+function skyTexture() {           // soft sky gradient (night blue in dark mode)
+  const dark = document.documentElement.dataset.theme === "dark";
   const c = document.createElement("canvas"); c.width = 2; c.height = 256;
   const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, "#5fb8f5"); g.addColorStop(0.6, "#a9dcff"); g.addColorStop(1, "#e9f7ff");
+  const st = dark ? ["#0a1220", "#16263b", "#2b3f57"] : ["#5fb8f5", "#a9dcff", "#e9f7ff"];
+  g.addColorStop(0, st[0]); g.addColorStop(0.6, st[1]); g.addColorStop(1, st[2]);
   x.fillStyle = g; x.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
+}
+scene.background = skyTexture();
+window.addEventListener("themechange", () => { if (scene.background) scene.background.dispose(); scene.background = skyTexture(); });
 const camera = new THREE.PerspectiveCamera(45, 1, 1, 50000);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -249,11 +269,12 @@ renderer.domElement.addEventListener("contextmenu", (e) => e.preventDefault());
 let wallDown = null, wallTimer = null;
 renderer.domElement.addEventListener("dblclick", () => clearTimeout(wallTimer));
 renderer.domElement.addEventListener("pointerdown", (e) => {
+  if (drawPit) return;                     // drawing a new pit: clicks add corners (see below)
   setMouse(e);
   wallDown = null;
   const wh = wallEd && e.button === 0 ? ray.intersectObjects(wallEd.handles())[0] : null;
   if (wh) { wallEd.start(e, wh.point.clone()); controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); return; }
-  const hit = ray.intersectObjects([...handles, ...mids, rlHandle])[0];
+  const hit = ray.intersectObjects([...handles, ...mids, rlHandle, ...landHandles.filter((h) => h.isMesh)])[0];
   if (!hit) {          // maybe a click on a wall (or its marker): decided on pointer-up if the mouse did not move
     if (e.button === 0 && wallEd) {
       const lab = ray.intersectObjects(labels)[0];
@@ -265,6 +286,11 @@ renderer.domElement.addEventListener("pointerdown", (e) => {
   }
   if (hist) hist.record();                 // one undo step per drag, corner insert or delete
   const u = hit.object.userData;
+  if (u.land) {                            // a dump / stockpile handle
+    drag = landPointer(e, u);
+    if (drag) { controls.enabled = false; renderer.domElement.setPointerCapture(e.pointerId); }
+    return;
+  }
   if (e.button === 2 && u.kind === "vertex") {
     if (design.floor.length > 3) { design.floor.splice(u.i, 1); rebuildHandles(); requestEval(); }
     return;
@@ -292,6 +318,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
   setMouse(e);
   const p = new THREE.Vector3();
   if (!ray.ray.intersectPlane(drag.plane, p)) return;
+  if (drag.kind.startsWith("land")) { landMove(p, e); return; }
   if (drag.kind === "vertex") {
     design.floor[drag.i] = [p.x + ox(), p.y + oy()];
   } else if (drag.kind === "rampstart") {
@@ -315,7 +342,8 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   wallDown = null;
   tip(null);
   if (!drag) return;
-  drag = null; controls.enabled = true; requestEval();
+  const wasLand = drag.kind.startsWith("land");
+  drag = null; controls.enabled = true; if (!wasLand) requestEval();
   renderer.domElement.releasePointerCapture(e.pointerId);
 });
 
@@ -342,10 +370,10 @@ function syncInputs() {
 function requestEval() {
   if (inFlight) { pending = true; return; }
   inFlight = true; pending = false; $("busy").textContent = "calculating...";
-  fetch("/api/evaluate", { method: "POST", body: JSON.stringify({ design, plan }) })
+  fetch("/api/evaluate", { method: "POST", body: JSON.stringify({ design, plan, pits, sel }) })
     .then((r) => r.json()).then((res) => {
       if (res.error) { $("msg").textContent = res.error; return; }
-      $("msg").textContent = ""; lastResult = res; show(res);
+      $("msg").textContent = ""; lastResult = res; show(res); if (lands.length) requestLands();
     }).catch((e) => { $("msg").textContent = String(e); })
     .finally(() => { inFlight = false; $("busy").textContent = ""; if (pending) requestEval(); });
 }
@@ -404,6 +432,7 @@ function show(res) {
     ["Fixed opex", `${cur()} ${money(s.fixed_cost)}`],
     ["EBITDA", `${cur()} ${money(s.ebitda)}`], ["EBITDA margin", `${fx(s.ebitda_margin_pct, 0)} %`],
     ["Cost / t ore", `${cur()} ${fx(s.cost_per_t_ore, 1)}`], ["Margin (no EBITDA settings)", `${cur()} ${money(s.margin)}`]];
+  showPits(s);
   $("kpis").innerHTML = k.map(([a, b]) => `<div class="kpi"><span>${a}</span><b>${b}</b></div>`).join("");
   $("walls").innerHTML = "<tr><th>Wall</th><th>Az</th><th>IRA</th><th>Overall</th><th>Margin</th><th>Safety</th><th>Prod.</th></tr>"
     + res.walls.map((w) => `<tr class="wallrow" title="${w.safety_reason || "angles and berm within limits"} | domain ${w.domain} | ore ${tonnes(w.ore_t)} waste ${tonnes(w.waste_t)}">`
@@ -416,17 +445,26 @@ function show(res) {
 }
 
 // ------------------------------------------------------------------------------------------ buttons
-$("save").onclick = () => fetch("/api/save", { method: "POST", body: JSON.stringify({ design, plan }) })
+$("save").onclick = () => fetch("/api/save", { method: "POST", body: JSON.stringify({ design, plan, pits, sel }) })
   .then((r) => r.json()).then((r) => { $("msg").textContent = r.error || "Saved: " + r.saved.join(" ; "); });
-$("reset").onclick = () => { if (hist) hist.record(); design = structuredClone(initialDesign); plan = structuredClone(INIT.plan); syncInputs(); rebuildHandles(); requestEval(); };
+$("reset").onclick = () => { if (hist) hist.record(); pits = structuredClone(initialPits); sel = 0; design = pits[0]; plan = structuredClone(INIT.plan); afterPitChange(); };
 $("toggleOre").onclick = () => { if (oreLayer) oreLayer.toggle(); };
 $("oreMode").onclick = () => { if (!oreLayer) return; oreLayer.setMode(oreLayer.mode() === "dots" ? "blocks" : "dots");
   $("oreMode").textContent = oreLayer.mode() === "dots" ? "Show as blocks" : "Show as dots"; if (!oreLayer.visible) oreLayer.toggle(); };
 $("toggleUG").onclick = () => { ugGroup.visible = !ugGroup.visible; };
-$("saveState").onclick = () => saveState({ design, plan });
+$("saveState").onclick = () => saveState({ design, plan, pits, sel, lands });
 addLoadButton();
 addOpenButton();
-addReplacePanel();
+(() => {                                  // Draw pit also in the top bar, next to Open / Save
+  const bar = $("undobar"); if (!bar || $("drawTop")) return;
+  const b = document.createElement("button"); b.id = "drawTop"; b.innerHTML = "&#9998; Draw pit";
+  b.title = "Draw a new pit: click the floor corners on the map, double-click or Enter to finish, Esc to cancel";
+  b.onclick = () => $("pit_draw").click();
+  bar.insertBefore(b, $("undo"));
+})();
+decorateToolbar();
+addReplacePanel().then(() => organisePanel("pit", PANEL_SPEC));
+addThemeButton();
 headToggle($("smargin"), () => { if (lastRes) show(lastRes); if (IMP) showImported(IMP); });
 
 // ------------------------------------------------------------------------------------------ shared save + underground
@@ -523,7 +561,7 @@ function showShell(n) {
   $("opt_show").textContent = "Hide shell";
 }
 // a pit surface sent as {idx, z} on the display grid, drawn through the ground: see-through fill + crest outline
-function surfaceMesh(sh, color, lineColor) {
+function surfaceMesh(sh, color, lineColor, solid = false) {
   const { nx, ny, cell, x0, y0 } = INIT.grid;
   const zs = new Map(sh.idx.map((k, i) => [k, sh.z[i]]));
   const pos = new Float32Array(nx * ny * 3), idx = [];
@@ -539,8 +577,10 @@ function surfaceMesh(sh, color, lineColor) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const grp = new THREE.Group();
-  grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.4,
-    depthTest: false, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 })));
+  grp.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial(solid
+    ? { color, side: THREE.DoubleSide, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }
+    : { color, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6 })));
+  if (solid) { grp.children[0].castShadow = true; grp.children[0].receiveShadow = true; }
   const crest = [];
   for (const k of sh.idx) {
     const i = k % nx, j = (k - i) / nx;
@@ -551,8 +591,8 @@ function surfaceMesh(sh, color, lineColor) {
     if (j > 0 && !zs.has(k - nx)) crest.push(x - h, y - h, z, x + h, y - h, z);
   }
   const lg = new THREE.BufferGeometry(); lg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(crest), 3));
-  grp.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: lineColor, depthTest: false })));
-  grp.renderOrder = 10; grp.children.forEach((c) => { c.renderOrder = 10; });
+  grp.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: lineColor, depthTest: solid })));
+  if (!solid) { grp.renderOrder = 10; grp.children.forEach((c) => { c.renderOrder = 10; }); }
   return grp;
 }
 let designMesh = null, DES = null;
@@ -639,7 +679,8 @@ function showOpt(res) {
   const unit = INIT.ore.unit, el = INIT.ore.element;
   $("opt_table").innerHTML = `<tr><th>#</th><th>RF</th><th>Ore</th><th>${unit}</th><th>Strip</th><th>Value*</th><th title="solver iterations (augmenting paths)">Iter.</th></tr>`
     + res.table.map((r, n) => `<tr class="optrow" data-n="${n}" title="price ${fx(r.price, 0)} · waste ${tonnes(r.waste_t)} · value at its own price ${cur()} ${money(r.value_at_rf)}">`
-      + `<td>${r.shell}${r.columns_beyond_topo > 0 ? ` <span title="${r.columns_beyond_topo} columns past the topography edge">&#9888;</span>` : ""}</td><td>${fx(r.rf, 2)}</td><td>${tonnes(r.ore_t)}</td><td>${fx(r["grade_" + el], 2)}</td>`
+      + `<td>${r.shell}${r.columns_beyond_topo > 0 ? ` <span title="${r.columns_beyond_topo} columns past the topography edge">&#9888;</span>` : ""}`
+      + `${res.shells[n] && res.shells[n].cut ? ` <span style="color:#c98a00" title="cut at the edge of the pit-design topography: the view and a pit from this shell stop there">&#9986;</span>` : ""}</td><td>${fx(r.rf, 2)}</td><td>${tonnes(r.ore_t)}</td><td>${fx(r["grade_" + el], 2)}</td>`
       + `<td>${fx(r.strip_ratio, 1)}</td><td class="${n === res.best ? "best" : ""}">${money(r.value_base_price)}${n === res.best ? " &#9733;" : ""}</td>`
       + (r.finished ? `<td title="solved to the exact optimum">${r.iterations.toLocaleString()}</td>`
                     : `<td class="capped" title="stopped by the cap - up to ${cur()} ${money(r.gap_at_rf)} below the best pit at this RF">&#9208; ${r.iterations.toLocaleString()}</td>`)
@@ -647,8 +688,10 @@ function showOpt(res) {
   document.querySelectorAll("#opt_table tr.optrow").forEach((tr) => { tr.onclick = () => selectShell(+tr.dataset.n); });
   const capped = res.table.filter((r) => !r.finished).length;
   const beyond = res.table.filter((r) => r.columns_beyond_topo > 0).length;
+  const cut = res.shells.filter((s) => s.cut).length;
   $("opt_info").innerHTML = `${res.table.length} shells in ${res.seconds} s · grid ${res.grid} · ground ${res.ground.cell} m (${res.ground.key === "optimise" ? "whole area" : "pit area"}).<br>`
     + (beyond ? `<b style="color:#c0392b">&#9888; ${beyond} shell(s) reach past the topography - edge elevation was carried on there; use the whole-area ground.</b><br>` : "")
+    + (cut ? `<b style="color:#c98a00">&#9986; ${cut} shell(s) go past the edge of the pit-design topography and are drawn cut there; a pit designed from them is cut too.</b><br>` : "")
     + (capped ? `<b style="color:#c98a00">&#9208; ${capped} shell(s) stopped by the iteration cap - not the best pit; turn the cap off or raise it.</b><br>` : "")
     + `*Value = undiscounted cash at the base price above; &#9733; = best. Click a row to see the shell (blue).`;
   $("opt_btns").style.display = "";
@@ -711,7 +754,8 @@ $("opt_use").onclick = () => {
 // ------------------------------------------------------------------------------------------ start
 fetch("/api/init").then((r) => r.json()).then((init) => {
   INIT = init;
-  design = structuredClone(init.design); initialDesign = structuredClone(init.start_design || init.design);
+  pits = structuredClone(init.pits || [init.design]); sel = Math.min(init.sel || 0, pits.length - 1); design = pits[sel];
+  initialPits = structuredClone(init.start_pits || [init.start_design || init.design]); initialDesign = initialPits[0];
   plan = structuredClone(init.plan);
   const zs = init.topo.filter((v) => v !== null);
   zRef = zs.reduce((a, b) => a + b, 0) / zs.length;
@@ -729,11 +773,12 @@ fetch("/api/init").then((r) => r.json()).then((init) => {
     walls: () => (lastResult ? lastResult.walls : []),
   });
   hist = createHistory({
-    get: () => ({ design, plan }),
-    set: (s) => { design = s.design; plan = s.plan; syncInputs(); rebuildHandles(); requestEval(); },
+    get: () => ({ pits, sel, plan, lands, lsel }),
+    set: (s) => { pits = s.pits; sel = s.sel; design = pits[sel]; plan = s.plan; lands = s.lands; lsel = s.lsel; afterPitChange(); refreshLands(); requestLands(); },
     undoBtn: $("undo"), redoBtn: $("redo"),
   });
-  buildTerrain(); buildOre(); rebuildHandles(); resize();
+  buildTerrain(); buildOre(); rebuildHandles(); resize(); refreshPits();
+  lands = structuredClone(init.lands || []); refreshLands(); if (lands.length) requestLands();
   fetch("/api/optimize/settings").then((r) => r.json()).then((o) => {
     OPT_INFO = o;
     $("opt_ground").innerHTML = (o.grounds || []).map((g) => `<option value="${g.key}"${g.available ? "" : " disabled"}>${g.label}</option>`).join("");
@@ -752,3 +797,287 @@ fetch("/api/init").then((r) => r.json()).then((init) => {
   fetch("/api/underground").then((r) => r.json()).then((u) => { drawUnderground(u); requestEval(); }).catch(() => {});  // re-check: crown pillar to stopes
 });
 (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+
+// ------------------------------------------------------------------------------------------ several pits
+function refreshPits() {
+  $("pit_sel").innerHTML = pits.map((p, k) => `<option value="${k}"${k === sel ? " selected" : ""}>${k + 1}. ${p.name || "pit " + (k + 1)}</option>`).join("");
+  $("pit_name").value = design.name || "";
+  $("pit_count").textContent = pits.length > 1 ? `of ${pits.length}` : "";
+  $("pit_remove").disabled = pits.length < 2;
+}
+function afterPitChange() {
+  if (wallEd) wallEd.clear();
+  syncInputs(); refreshPits(); rebuildHandles(); requestEval();
+}
+function selectPit(k) {
+  if (k === sel || k < 0 || k >= pits.length) return;
+  sel = k; design = pits[sel]; afterPitChange();
+}
+$("pit_sel").onchange = () => selectPit(parseInt($("pit_sel").value, 10));
+$("pit_name").onchange = () => { if (hist) hist.record(); design.name = $("pit_name").value.trim() || `pit ${sel + 1}`; refreshPits(); requestEval(); };
+$("pit_remove").onclick = () => {
+  if (pits.length < 2) return;
+  if (hist) hist.record();
+  pits.splice(sel, 1); sel = Math.max(0, sel - 1); design = pits[sel]; afterPitChange();
+  $("pit_hint").textContent = "Pit removed - Undo (Ctrl+Z) brings it back; Save writes the change into the project file.";
+};
+function showPits(s) {
+  const rows = s.pits || [];
+  if (rows.length < 2) { $("pits_tbl").innerHTML = ""; return; }
+  $("pits_tbl").innerHTML = `<tr><th>Pit</th><th>Ore</th><th>Grade</th><th>Waste</th><th>${headLabel()}</th><th></th></tr>`
+    + rows.map((r, k) => `<tr class="wallrow" data-k="${k}" style="cursor:pointer${k === sel ? ";font-weight:700" : ""}" title="click to edit this pit">`
+      + `<td>${k + 1}. ${r.name}</td><td>${tonnes(r.ore_t)}</td><td>${fx(r.grade, 2)}</td><td>${tonnes(r.waste_t)}</td>`
+      + `<td>${money(headMode() === "margin" ? r.margin : r.ebitda)}</td><td>${chip(r.overall_status)}</td></tr>`).join("")
+    + `<tr><td colspan="6" class="hint">Each pit on its own; the totals below count ground shared by pits once.</td></tr>`;
+  $("pits_tbl").querySelectorAll("tr[data-k]").forEach((tr) => { tr.onclick = () => selectPit(+tr.dataset.k); });
+}
+
+// draw a new pit: click floor corners on the ground, double-click or Enter to finish, Esc to cancel
+let drawPit = null;
+const drawMat = new THREE.LineBasicMaterial({ color: 0xff3b30, depthTest: false });
+function drawRedraw() {
+  if (drawPit.obj) { scene.remove(drawPit.obj); drawPit.obj.traverse((o) => o.geometry && o.geometry.dispose()); }
+  const g = new THREE.Group(), r = handleSize() * 0.6;
+  const P = drawPit.pts.map(([x, y, z]) => new THREE.Vector3(x - ox(), y - oy(), z - zRef + 2));
+  if (P.length > 1) g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.length > 2 ? [...P, P[0]] : P), drawMat));
+  for (const v of P) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff3b30, depthTest: false }));
+    m.position.copy(v); g.add(m);
+  }
+  g.renderOrder = 20; g.traverse((o) => { o.renderOrder = 20; });
+  scene.add(g); drawPit.obj = g;
+  const what = drawPit.kind === "pit" ? "pit floor" : `${drawPit.kind} toe line`;
+  drawHint().textContent = `Drawing a new ${what}: ${drawPit.pts.length} corner(s). Click to add, double-click or Enter to finish, Esc to cancel.`;
+}
+const drawHint = () => $(drawPit && drawPit.kind !== "pit" ? "lf_hint" : "pit_hint");
+const DRAW_BTN = { pit: ["pit_draw", "drawTop"], dump: ["lf_dump"], stockpile: ["lf_stock"] };
+function startDraw(kind) {
+  if (drawPit) { const same = drawPit.kind === kind; drawStop(true); if (same) return; }
+  if (wallEd) wallEd.clear();
+  drawPit = { pts: [], obj: null, down: null, kind };
+  DRAW_BTN[kind].forEach((id) => $(id) && $(id).classList.add("primary"));
+  renderer.domElement.style.cursor = "crosshair"; drawRedraw();
+}
+function drawStop(keep) {
+  const d = drawPit; if (!d) return;
+  if (d.obj) scene.remove(d.obj);
+  const hintEl = drawHint();
+  drawPit = null; Object.values(DRAW_BTN).flat().forEach((id) => $(id) && $(id).classList.remove("primary")); renderer.domElement.style.cursor = "";
+  if (!keep) { hintEl.textContent = "Drawing cancelled."; return; }
+  const pts = d.pts.filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 1);
+  if (pts.length > 3 && Math.hypot(pts[0][0] - pts.at(-1)[0], pts[0][1] - pts.at(-1)[1]) < 1) pts.pop();
+  if (pts.length < 3) { hintEl.textContent = `A ${d.kind === "pit" ? "pit floor" : d.kind} needs at least 3 corners - try again.`; return; }
+  if (hist) hist.record();
+  if (d.kind !== "pit") { addLand(d.kind, pts); return; }
+  const H = design.bench_height || 10;
+  const nd = { ...structuredClone(design), floor: pts.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]),
+    floor_rl: Math.round(Math.min(...pts.map((p) => p[2])) - 3 * H), sectors: [], name: `pit ${pits.length + 1}` };
+  pits.push(nd); sel = pits.length - 1; design = nd; afterPitChange();
+  $("pit_hint").textContent = `New pit ${pits.length} drawn, floor ${3 * H} m below the lowest corner. Set the floor RL and slopes, drag the corners; Save to keep it.`;
+}
+$("pit_draw").onclick = () => startDraw("pit");
+$("lf_dump").onclick = () => startDraw("dump");
+$("lf_stock").onclick = () => startDraw("stockpile");
+renderer.domElement.addEventListener("pointerdown", (e) => { if (drawPit && e.button === 0) drawPit.down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener("pointerup", (e) => {
+  if (!drawPit || e.button !== 0 || !drawPit.down) return;
+  const moved = Math.hypot(e.clientX - drawPit.down[0], e.clientY - drawPit.down[1]) > 4;
+  drawPit.down = null;
+  if (moved) return;                       // that was a rotate / pan, not a click
+  setMouse(e);
+  const g = ray.intersectObjects([detailMesh, terrain].filter(Boolean))[0];
+  if (!g) return;
+  drawPit.pts.push([g.point.x + ox(), g.point.y + oy(), g.point.z + zRef]); drawRedraw();
+});
+renderer.domElement.addEventListener("dblclick", () => { if (drawPit) drawStop(true); });
+window.addEventListener("keydown", (e) => {
+  if (!drawPit) return;
+  if (e.key === "Enter") drawStop(true);
+  else if (e.key === "Escape") drawStop(false);
+  else if (e.key === "Backspace") { drawPit.pts.pop(); drawRedraw(); }
+});
+
+// ------------------------------------------------------------------------------- waste dumps and stockpiles
+let lands = [], lsel = 0, landObjs = [], landShow = true, landTimer = null, landBusy = false, landAgain = null;
+const LCOL = { dump: [0x9c6b3e, 0x5e3a1a], stockpile: [0x9aa1ad, 0x4a5160] };
+const LF_KEYS = { lf_top: "top_rl", lf_lift: "lift_height", lf_slope: "slope", lf_berm: "berm", lf_swell: "swell", lf_density: "density" };
+function refreshLands() {
+  lsel = Math.min(lsel, Math.max(0, lands.length - 1));
+  $("lf_sel").innerHTML = lands.length ? lands.map((l, k) => `<option value="${k}"${k === lsel ? " selected" : ""}>${k + 1}. ${l.name} (${l.kind})</option>`).join("")
+    : "<option>none yet</option>";
+  $("lf_sel").disabled = !lands.length; $("lf_remove").disabled = !lands.length;
+  $("lf_count").textContent = lands.length > 1 ? `of ${lands.length}` : "";
+  $("lf_edit").style.display = lands.length ? "" : "none";
+  const l = lands[lsel]; if (!l) { $("lf_tbl").innerHTML = ""; $("lf_bal").textContent = ""; clearLandObjs(); return; }
+  $("lf_name").value = l.name;
+  for (const [id, k] of Object.entries(LF_KEYS)) $(id).value = l[k] === null || l[k] === undefined ? "" : l[k];
+  $("lf_fit").style.display = l.kind === "dump" ? "" : "none";
+  showOverall(l);
+  rebuildLandHandles();
+}
+// handles of the selected landform: corners (drag, right-click to remove), mid-edge balls (drag to add a corner),
+// a cone on the top (drag up / down for the top RL) and the toe line
+let landHandles = [], landInfo = [];
+const lhMat = new THREE.MeshStandardMaterial({ color: 0xe0a050, emissive: 0x4a2a00, roughness: 0.4 });
+const lmMat = new THREE.MeshStandardMaterial({ color: 0xe8d2b0, roughness: 0.5 });
+const ltMat = new THREE.MeshStandardMaterial({ color: 0x8a4f1c, emissive: 0x2a1200, roughness: 0.4 });
+function topoAt(x, y) {
+  const { nx, ny, cell, x0, y0 } = INIT.grid;
+  const i = Math.min(nx - 1, Math.max(0, Math.round((x - ox() - x0) / cell))), j = Math.min(ny - 1, Math.max(0, Math.round((y - oy() - y0) / cell)));
+  return INIT.topo[j * nx + i] ?? zRef;
+}
+function rebuildLandHandles() {
+  landHandles.forEach((h) => { scene.remove(h); if (h.geometry && !h.isMesh) h.geometry.dispose(); }); landHandles = [];
+  const L = lands[lsel]; if (!L || !landShow) return;
+  const r = handleSize() * 0.9, F = L.footprint;
+  const zs = F.map(([x, y]) => topoAt(x, y) - zRef + 1.5);
+  F.forEach(([x, y], i) => {
+    const h = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), lhMat);
+    h.position.set(x - ox(), y - oy(), zs[i]); h.userData = { land: true, kind: "landvertex", i }; landHandles.push(h);
+    const [x2, y2] = F[(i + 1) % F.length];
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r * 0.55, 12, 8), lmMat);
+    m.position.set((x + x2) / 2 - ox(), (y + y2) / 2 - oy(), (zs[i] + zs[(i + 1) % F.length]) / 2);
+    m.userData = { land: true, kind: "landmid", i }; landHandles.push(m);
+  });
+  const info = landInfo[lsel], top = L.top_rl ?? (info ? info.crest_rl : Math.max(...zs) + zRef);
+  const cx = F.reduce((a, p) => a + p[0], 0) / F.length, cy = F.reduce((a, p) => a + p[1], 0) / F.length;
+  const c = new THREE.Mesh(new THREE.ConeGeometry(r * 1.4, r * 4, 20), ltMat);
+  c.rotation.x = -Math.PI / 2; c.position.set(cx - ox(), cy - oy(), top - zRef + r * 2.5);
+  c.userData = { land: true, kind: "landtop" }; landHandles.push(c);
+  const pts = F.map(([x, y], i) => new THREE.Vector3(x - ox(), y - oy(), zs[i]));
+  landHandles.push(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe0a050, depthTest: false })));
+  landHandles.forEach((h) => { h.renderOrder = 15; scene.add(h); });
+}
+function landPointer(e, u) {
+  const L = lands[lsel]; if (!L) return null;
+  if (e.button === 2) {
+    if (u.kind === "landvertex" && L.footprint.length > 3) { L.footprint.splice(u.i, 1); rebuildLandHandles(); requestLands(); }
+    return null;
+  }
+  const h = landHandles.find((x) => x.userData.kind === u.kind && x.userData.i === u.i);
+  const flat = (z) => new THREE.Plane(new THREE.Vector3(0, 0, 1), -z);
+  if (u.kind === "landmid") {
+    const p = L.footprint[u.i], q = L.footprint[(u.i + 1) % L.footprint.length];
+    L.footprint.splice(u.i + 1, 0, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]);
+    rebuildLandHandles();
+    return { kind: "landvertex", i: u.i + 1, plane: flat(h.position.z) };
+  }
+  if (u.kind === "landvertex") return { kind: "landvertex", i: u.i, plane: flat(h.position.z) };
+  const n = new THREE.Vector3().subVectors(camera.position, h.position); n.z = 0; n.normalize();
+  const info = landInfo[lsel];
+  return { kind: "landtop", plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, h.position),
+    z0: L.top_rl ?? (info ? info.crest_rl : h.position.z + zRef), start: null };
+}
+function landMove(p, e) {
+  const L = lands[lsel]; if (!L) return;
+  if (drag.kind === "landvertex") {
+    L.footprint[drag.i] = [Math.round((p.x + ox()) * 10) / 10, Math.round((p.y + oy()) * 10) / 10];
+  } else {
+    if (drag.start === null) drag.start = p.z;
+    L.top_rl = Math.round(drag.z0 + (p.z - drag.start));
+    $("lf_top").value = L.top_rl;
+    tip(`Top RL ${L.top_rl} m`, e);
+  }
+  rebuildLandHandles(); requestLands();
+}
+// overall toe-to-crest angle from face angle, lift height and berm (and back: berm for a wanted overall angle)
+const rad = (d) => (d * Math.PI) / 180, deg = (r) => (r * 180) / Math.PI;
+const overallOf = (l) => deg(Math.atan(l.lift_height / (l.lift_height / Math.tan(rad(l.slope)) + l.berm)));
+function showOverall(l) {
+  $("lf_overall").value = fx(overallOf(l), 1);
+  $("lf_overall").max = l.slope;
+  $("lf_overall_u").textContent = `max ${fx(l.slope, 0)}°`;
+}
+function showMaxNote(l, info) {
+  const el = $("lf_maxnote"); if (!l || !info) { el.textContent = ""; return; }
+  const over = l.top_rl !== null && l.top_rl !== undefined && l.top_rl > info.crest_rl + 0.5;
+  el.innerHTML = over
+    ? `<b style="color:#d9822b">Top RL ${fx(l.top_rl, 0)} m is ${fx(l.top_rl - info.crest_rl, 0)} m above the highest the slopes allow (${fx(info.crest_rl, 0)} m).</b> Widen the footprint, or narrow the berms / raise the overall angle.`
+    : `Highest point ${fx(info.crest_rl, 0)} m RL, ${fx(info.height_m, 0)} m above the ground. Height is limited by the narrowest width: about half that width × tan(overall angle).`;
+}
+$("lf_overall").onchange = () => {
+  const l = lands[lsel]; if (!l) return;
+  let a = parseFloat($("lf_overall").value); if (!isFinite(a)) { showOverall(l); return; }
+  a = Math.min(Math.max(a, 5), l.slope);
+  if (hist) hist.record("lf_overall");
+  l.berm = Math.max(0, Math.round((l.lift_height / Math.tan(rad(a)) - l.lift_height / Math.tan(rad(l.slope))) * 10) / 10);
+  $("lf_berm").value = l.berm; showOverall(l);
+  $("lf_hint").textContent = a >= l.slope ? `Overall ${fx(a, 1)}° = face angle: no berms (one continuous face).` : `Berm width set to ${l.berm} m for an overall angle of ${fx(a, 1)}°.`;
+  requestLands();
+};
+function clearLandObjs() { landObjs.forEach((o) => { scene.remove(o); o.children.forEach((c) => c.geometry.dispose()); }); landObjs = []; }
+function requestLands(extra = {}) {
+  clearTimeout(landTimer);
+  landTimer = setTimeout(() => {
+    if (landBusy) { landAgain = extra; return; }
+    if (!lands.length) { refreshLands(); return; }
+    landBusy = true;
+    fetch("/api/landforms", { method: "POST", body: JSON.stringify({ design, plan, pits, sel, lands, ...extra }) })
+      .then((r) => r.json()).then((r) => {
+        if (r.error) { $("lf_hint").textContent = r.error; return; }
+        if (extra.fit !== undefined) lands = r.lands;   // only a fit changes them on the server; keep edits made meanwhile
+        refreshLands(); showLands(r);
+        if (r.msg) $("lf_hint").textContent = r.msg;
+      }).catch((e) => { $("lf_hint").textContent = String(e); })
+      .finally(() => { landBusy = false; if (landAgain) { const a = landAgain; landAgain = null; requestLands(a); } });
+  }, extra.fit !== undefined ? 0 : 300);
+}
+function showLands(r) {
+  clearLandObjs();
+  landInfo = r.items.map((it) => it.info);
+  showMaxNote(lands[lsel], landInfo[lsel]);
+  r.items.forEach((it, k) => {
+    const [c, line] = LCOL[r.lands[k].kind] || LCOL.dump;
+    const m = surfaceMesh({ idx: it.idx, z: it.z }, c, line, true);
+    m.visible = landShow; scene.add(m); landObjs.push(m);
+  });
+  const km = (m) => (m >= 1000 ? `${fx(m / 1000, 1)} km` : `${fx(m, 0)} m`);
+  $("lf_tbl").innerHTML = "<tr><th>Landform</th><th>Volume</th><th>Holds</th><th>Height</th><th>Haul</th></tr>"
+    + r.items.map((it, k) => {
+      const i = it.info, h = it.haul.length ? it.haul.reduce((a, b) => (a.road_m < b.road_m ? a : b)) : null;
+      const warn = [i.edge ? "reaches the topography edge" : "", i.backfill_m3 > 1 ? `${fx(i.backfill_m3 / 1e6, 2)} Mm³ backfill in a pit` : ""].filter(Boolean).join("; ");
+      return `<tr class="wallrow" data-k="${k}" style="cursor:pointer${k === lsel ? ";font-weight:700" : ""}" title="${r.lands[k].kind}: footprint ${fx(i.footprint_ha, 1)} ha, flat top ${fx(i.top_ha, 1)} ha, `
+        + `toe ${fx(i.toe_rl, 0)} - crest ${fx(i.crest_rl, 0)} m RL, overall ${fx(i.overall_slope, 1)}°`
+        + `${h ? ` | haul from ${h.pit}: ${km(h.straight_m)} straight + ${fx(h.lift_m, 0)} m lift` : ""}${warn ? " | " + warn : ""}">`
+        + `<td>${k + 1}. ${i.name}${warn ? " ⚠" : ""}</td><td>${fx(i.volume_m3 / 1e6, 2)} Mm³</td><td>${tonnes(i.capacity_t)}</td>`
+        + `<td>${fx(i.height_m, 0)} m</td><td>${h ? km(h.road_m) : "-"}</td></tr>`;
+    }).join("");
+  $("lf_tbl").querySelectorAll("tr[data-k]").forEach((tr) => { tr.onclick = () => { lsel = +tr.dataset.k; refreshLands(); }; });
+  const b = r.balance, pct = b.waste_t > 0 ? (100 * b.dump_t) / b.waste_t : null;
+  $("lf_bal").innerHTML = `Pit waste <b>${tonnes(b.waste_t)}</b> · dump room <b>${tonnes(b.dump_t)}</b>`
+    + (pct === null ? "" : ` (<b style="color:${pct >= 100 ? "var(--ok,#2e9e4f)" : "#d9822b"}">${fx(pct, 0)} %</b>)`)
+    + (b.stock_t > 0 ? ` · stockpiles hold ${tonnes(b.stock_t)} (ore ${tonnes(b.ore_t)})` : "")
+    + `<br>Holds = in-situ tonnes (loose volume / swell × density). Haul = straight line + ramp for the lift from the nearest pit floor.`;
+}
+function addLand(kind, pts) {
+  const D = (INIT.land_defaults || {})[kind] || {};
+  const n = lands.filter((l) => l.kind === kind).length + 1;
+  const top = kind === "stockpile" ? Math.round(Math.max(...pts.map((p) => p[2])) + (D.lift_height || 10)) : null;
+  lands.push({ kind, name: `${kind} ${n}`, footprint: pts.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]),
+    top_rl: top, ...Object.fromEntries(Object.entries(D)) });
+  lsel = lands.length - 1; refreshLands();
+  $("lf_hint").textContent = kind === "dump" ? `New ${kind} ${n}: raising it until it holds the pit waste...` : `New stockpile ${n}, one ${D.lift_height || 10} m lift. Set the top RL to make it higher.`;
+  requestLands(kind === "dump" ? { fit: lsel } : {});
+}
+$("lf_sel").onchange = () => { lsel = parseInt($("lf_sel").value, 10); refreshLands(); if (landObjs.length) requestLands(); };
+$("lf_name").onchange = () => { if (!lands[lsel]) return; if (hist) hist.record(); lands[lsel].name = $("lf_name").value.trim() || lands[lsel].name; refreshLands(); requestLands(); };
+for (const [id, k] of Object.entries(LF_KEYS)) {
+  $(id).onchange = () => {
+    const l = lands[lsel]; if (!l) return;
+    const v = $(id).value.trim();
+    if (hist) hist.record("lf_" + k);
+    l[k] = v === "" ? (k === "top_rl" ? null : l[k]) : parseFloat(v);
+    showOverall(l);
+    requestLands();
+  };
+}
+$("lf_remove").onclick = () => {
+  if (!lands.length) return;
+  if (hist) hist.record();
+  lands.splice(lsel, 1); lsel = Math.max(0, lsel - 1); refreshLands(); requestLands();
+  $("lf_hint").textContent = "Removed - Undo (Ctrl+Z) brings it back; Save writes the change into the project file.";
+};
+$("lf_fit").onclick = () => { if (!lands[lsel]) return; if (hist) hist.record(); requestLands({ fit: lsel }); };
+$("lf_show").onclick = () => { landShow = !landShow; landObjs.forEach((o) => { o.visible = landShow; }); rebuildLandHandles(); $("lf_show").textContent = landShow ? "Hide" : "Show"; };
+$("lf_export").onclick = () => fetch("/api/landforms/export", { method: "POST", body: JSON.stringify({ design, plan, pits, sel, lands }) })
+  .then((r) => r.json()).then((r) => { $("lf_hint").textContent = r.error || "Exported: " + r.saved.join(" ; "); });

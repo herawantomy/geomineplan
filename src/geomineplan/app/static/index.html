@@ -44,6 +44,10 @@
   <a class="mode" href="./stope.html">Underground stopes &rarr;</a>
 
   <h2>Design</h2>
+  <div class="row"><label>Pit</label><select id="pit_sel" title="The pit the sliders and handles edit; every pit counts in the totals"></select><span id="pit_count"></span></div>
+  <div class="row"><label>Pit name</label><input type="text" id="pit_name" style="grid-column:span 2"></div>
+  <div class="btns" style="margin-top:2px"><button id="pit_draw" title="Click the corners of a new pit floor on the map; double-click or Enter to finish, Esc to cancel">Draw pit</button><button id="pit_remove" title="Remove the selected pit from the project (Undo brings it back)">Remove pit</button></div>
+  <div class="hint" id="pit_hint"></div>
   <div class="row"><label>Floor RL (m)</label><input type="range" id="floor_rl"><input type="number" id="floor_rl_n"></div>
   <div class="row"><label>Bench height (m)</label><input type="range" id="bench_height" min="5" max="30" step="0.5"><input type="number" id="bench_height_n" step="0.5"></div>
   <div class="row"><label>Batter angle (&deg;)</label><input type="range" id="batter" min="40" max="90" step="0.5"><input type="number" id="batter_n" step="0.5"></div>
@@ -55,6 +59,25 @@
   <div class="row"><label>Existing pit</label><input type="file" id="imp_file" accept=".dxf,.tridb,.csv" title="A pit shell or pit design from another program: DXF (triangles or crest/toe strings), .tridb wireframe or x,y,z grid CSV, in the project coordinates"><span></span></div>
   <div class="hint" id="imp_msg">Show a pit shell or design from another program (DXF, .tridb or x,y,z CSV) in purple, with its tonnes.</div>
   <div class="btns" id="imp_btns" style="display:none"><button id="imp_show">Hide pit</button><button id="imp_clear">Remove</button></div>
+
+  <h2>Dumps &amp; stockpiles</h2>
+  <div class="row"><label>Landform</label><select id="lf_sel" title="The dump or stockpile the boxes below edit"></select><span id="lf_count"></span></div>
+  <div class="btns"><button id="lf_dump" title="Click the toe corners of a new waste dump on the map; double-click or Enter to finish, Esc to cancel">Draw dump</button><button id="lf_stock" title="Click the toe corners of a new stockpile on the map; double-click or Enter to finish, Esc to cancel">Draw stockpile</button><button id="lf_remove" title="Remove the selected dump or stockpile (Undo brings it back)">Remove</button></div>
+  <div class="hint" id="lf_hint">Draw the toe line of a waste dump (brown) or stockpile (grey) on the map. A new dump is raised until it holds the pit waste. Edit the selected one on the map: drag the <b>orange corners</b>, drag a <b>small pale ball</b> to add a corner, right-click a corner to remove it, drag the <b>brown cone</b> up / down for the top RL.</div>
+  <div id="lf_edit">
+  <div class="row"><label>Name</label><input type="text" id="lf_name" style="grid-column:span 2"></div>
+  <div class="row"><label>Top RL (m)</label><input type="number" id="lf_top" step="1" title="Elevation of the flat top; empty = as high as the slopes allow"><span class="unit" id="lf_top_u"></span></div>
+  <div class="row"><label>Lift height (m)</label><input type="number" id="lf_lift" step="1" min="1"><span></span></div>
+  <div class="row"><label>Face angle (&deg;)</label><input type="number" id="lf_slope" step="0.5" min="5" max="85" title="Angle of repose of the dumped material, about 37 degrees"><span></span></div>
+  <div class="row"><label>Berm width (m)</label><input type="number" id="lf_berm" step="1" min="0" title="Berm between lifts; 0 = one continuous face"><span></span></div>
+  <div class="row"><label>Overall angle (&deg;)</label><input type="number" id="lf_overall" step="0.5" min="5" title="Toe-to-crest angle of the whole dump (faces + berms). Type the angle you want and the berm width is set to give it"><span class="unit" id="lf_overall_u"></span></div>
+  <div class="hint" id="lf_maxnote"></div>
+  <div class="row"><label>Swell factor</label><input type="number" id="lf_swell" step="0.05" min="1" title="Loose volume / in-situ volume (1.3 = 30 % swell)"><span></span></div>
+  <div class="row"><label>Density (t/m&sup3;)</label><input type="number" id="lf_density" step="0.05" min="0.5" title="In-situ density of the material"><span></span></div>
+  <div class="btns"><button id="lf_fit" title="Set the top RL so this dump holds the pit waste the other dumps do not hold">Fit to pit waste</button><button id="lf_show">Hide</button><button id="lf_export" title="Write every dump and stockpile as DXF and one .tridb, with a CSV of volumes, into the output folder">Export DXF + tridb</button></div>
+  </div>
+  <table id="lf_tbl"></table>
+  <div class="hint" id="lf_bal"></div>
 
   <h2>Price &amp; cost</h2>
   <div class="row"><label id="price_lbl">Price</label><input type="range" id="commodity_price"><input type="number" id="commodity_price_n"></div>
@@ -101,6 +124,7 @@
   <div class="btns" id="opt_desbtns" style="display:none"><button id="opt_desshow">Hide design</button><button id="opt_dessave">Save design pit</button></div>
 
   <h2>Result</h2>
+  <table id="pits_tbl"></table>
   <div class="grid2" id="kpis"></div>
 
   <h2>Walls</h2>

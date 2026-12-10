@@ -99,11 +99,14 @@ class OptimiseMixin:
         self._opt = {"table": table, "shells": list(shells.values()), "rfs": list(shells), "settings": st,
                      "model": m, "ground": topo, "cfg": cfg}
         tz = self._sub(p.topo.z)
+        from ..evaluate import touches_edge
+
         out = []
         for g in shells.values():
             z = self._sub(g.z)
             idx = np.nonzero((z < tz - 0.5).ravel())[0]
-            out.append({"idx": idx.tolist(), "z": self._round(z.ravel()[idx])})
+            out.append({"idx": idx.tolist(), "z": self._round(z.ravel()[idx]),
+                        "cut": touches_edge(g.z < p.topo.z - 0.5, p.topo.z)})
         best = int(table.value_base_price.idxmax())
         return json_safe({"table": table.to_dict("records"), "shells": out, "best": best,
                           "ground": {"key": used, "cell": topo.cell},
@@ -226,8 +229,9 @@ class AppState(OptimiseMixin, ProjectsMixin):
         self._seed: tuple | None = None
         self._pit: tuple[str, Any] | None = None
         # one working state shared by the pit and underground pages; "Save" writes it into the project file
-        self.work: dict[str, Any] = {"design": None, "plan": {}, "stopes": None, "development": None,
-                                     "ug": {}, "dev_settings": None}
+        self.work: dict[str, Any] = {"design": None, "pits": None, "sel": 0, "plan": {}, "stopes": None,
+                                     "development": None, "ug": {}, "dev_settings": None, "lands": None}
+        self._ev_cache: dict = {}
 
     def switch(self, project: Project, project_file: Path | None) -> None:
         """Replace the open project (from the Open dialog); everything not saved is dropped."""
@@ -278,7 +282,9 @@ class AppState(OptimiseMixin, ProjectsMixin):
             "ore": self._block_layer(b, is_ore, main, MAX_ORE_POINTS),
             "design": design_to_dict(self.design_now()),
             "start_design": design_to_dict(p.design),
+            **self.pits_payload(), "start_pits": [design_to_dict(d) for d in p.pits],
             "plan": self.plan_now(EDITABLE),
+            "lands": self.lands_payload(), "land_defaults": self.land_defaults(),
             "geotech": {k: vars(v) for k, v in cfg.geotech.items()},
             "can_save": self.project_file is not None,
         })
@@ -327,8 +333,119 @@ class AppState(OptimiseMixin, ProjectsMixin):
 
     # -- shared working state -------------------------------------------------------------------------
     def design_now(self):
-        w = self.work["design"]
-        return design_from_dict(w, self.project.design.name) if w else self.project.design
+        """The selected pit (the one the page edits)."""
+        ds = self.designs_now()
+        return ds[min(self.work["sel"], len(ds) - 1)]
+
+    def designs_now(self) -> list:
+        """All pits of the working state (pit 1 first)."""
+        w = self.work
+        if w["pits"]:
+            return [design_from_dict(d, f"pit {k + 1}") for k, d in enumerate(w["pits"])]
+        ds = list(self.project.pits)
+        if w["design"]:
+            ds[0] = design_from_dict(w["design"], self.project.design.name)
+        return ds
+
+    def pits_payload(self) -> dict[str, Any]:
+        return {"pits": [design_to_dict(d) for d in self.designs_now()], "sel": min(self.work["sel"], len(self.designs_now()) - 1)}
+
+    def lands_now(self) -> list:
+        """Waste dumps and stockpiles of the working state (the project's until a page sends its own)."""
+        from ..landform import landform_from_dict
+
+        w = self.work["lands"]
+        if w is None:
+            return list(self.project.landforms)
+        return [landform_from_dict(d, f"{d.get('kind', 'dump')} {k + 1}") for k, d in enumerate(w)]
+
+    def lands_payload(self) -> list:
+        from ..landform import landform_to_dict
+
+        return [landform_to_dict(x) for x in self.lands_now()]
+
+    def land_defaults(self) -> dict[str, Any]:
+        from ..landform import DEFAULTS
+
+        cfg = self.project.config
+        return {"dump": {**DEFAULTS["dump"], "density": cfg.waste_density},
+                "stockpile": {**DEFAULTS["stockpile"], "density": cfg.ore_density}}
+
+    def _land_builds(self, body: dict[str, Any]):
+        """Build every landform on the ground with the pits cut out; returns (builts, evs, combined)."""
+        from ..evaluate import evaluate_pits
+        from ..landform import build
+
+        p = self.project
+        self._take(body)
+        designs = self.designs_now()
+        ev, evs = evaluate_pits(designs, p.topo, p.blocks, self.config_with(None), self.work["sel"], self._ev_cache)
+        ground = p.topo.like(np.fmin(p.topo.z, ev.pit.z))
+        return [build(lf, ground, p.topo) for lf in self.lands_now()], evs, ev, ground
+
+    def lands_eval_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Build the dumps and stockpiles: volumes, tonnes, haul from every pit, waste balance and the surfaces for
+        the 3D view. ``body.fit = k`` first sets landform k's top RL so that the dumps hold all the pit waste."""
+        from dataclasses import replace
+
+        from ..landform import build, fit_top_rl, haul, landform_to_dict
+
+        builts, evs, ev, ground = self._land_builds(body)
+        msg = None
+        fit = body.get("fit")
+        if fit is not None and 0 <= int(fit) < len(builts):
+            k = int(fit)
+            lf = builts[k].landform
+            if body.get("target_t"):
+                target = float(body["target_t"])
+            else:              # the waste the other dumps do not hold yet
+                other = sum(b.info["capacity_t"] for j, b in enumerate(builts) if j != k and b.landform.kind == "dump")
+                target = max(0.0, float(ev.summary.get("waste_t", 0)) - other)
+            top, ok = fit_top_rl(lf, ground, target, self.project.topo)
+            lands = self.lands_payload()
+            lands[k]["top_rl"] = top
+            self.work["lands"] = lands
+            builts[k] = build(replace(lf, top_rl=top), ground, self.project.topo)
+            msg = (f"{lf.name}: top RL {top:.1f} m holds {target / 1e6:.2f} Mt" if ok else
+                   f"{lf.name} is full at top RL {top:.1f} m: it holds {builts[k].info['capacity_t'] / 1e6:.2f} Mt of "
+                   f"{target / 1e6:.2f} Mt - make the footprint bigger or add a dump")
+        t, st = self.project.topo, self.stride
+        ny, nx = self._sub(t.z).shape
+        gx, gy = t.mesh()
+        centres = [(e, (float(gx[f].mean()), float(gy[f].mean()))) for e in evs
+                   if (f := e.fields["in_pit"]).any()]
+        items = []
+        for b in builts:
+            hz = b.z.shape
+            J = np.arange(ny)
+            I = np.arange(nx)  # noqa: E741
+            r = np.rint((J * st - b.j0) / b.step).astype(int)
+            c = np.rint((I * st - b.i0) / b.step).astype(int)
+            jr, ic = (r >= 0) & (r < hz[0]), (c >= 0) & (c < hz[1])
+            JJ, II = np.meshgrid(J[jr], I[ic], indexing="ij")
+            zz = b.z[np.ix_(r[jr], c[ic])]
+            gg = b.ground[np.ix_(r[jr], c[ic])]
+            on = np.isfinite(zz) & (zz > gg + 0.05)
+            hauls = []
+            for e, xy in centres:
+                hauls.append({"pit": e.design.name, **haul(xy, e.design.floor_rl, b, e.design.ramp_grade)})
+            items.append({"info": b.info, "idx": (JJ[on] * nx + II[on]).tolist(), "z": self._round(zz[on]),
+                          "haul": hauls})
+        s = ev.summary
+        dump_t = sum(b.info["capacity_t"] for b in builts if b.landform.kind == "dump")
+        stock_t = sum(b.info["capacity_t"] for b in builts if b.landform.kind == "stockpile")
+        return json_safe({"lands": [landform_to_dict(b.landform) for b in builts], "items": items, "msg": msg,
+                          "balance": {"waste_t": s.get("waste_t", 0), "ore_t": s.get("ore_t", 0),
+                                      "dump_t": dump_t, "stock_t": stock_t}})
+
+    def lands_export_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        from ..landform import export_landforms
+
+        builts, _, _, ground = self._land_builds(body)
+        if not builts:
+            return {"error": "No dumps or stockpiles to export - draw one first."}
+        paths = export_landforms(builts, ground, self.output, f"{datetime.now():%Y%m%d_%H%M%S}")
+        return {"saved": [str(x) for x in paths]}
 
     def plan_now(self, keys) -> dict[str, Any]:
         cfg = self.config_with(None)
@@ -337,12 +454,14 @@ class AppState(OptimiseMixin, ProjectsMixin):
                 "commodity_recovery": main.recovery, "currency": cfg.currency}
 
     def pit_now(self):
-        """Pit surface of the current design (cached until the design changes)."""
-        key = json.dumps(design_to_dict(self.design_now()), sort_keys=True)
+        """Pit surface of all the current pits together (cached until a design changes)."""
+        from ..evaluate import evaluate_pits
+
+        key = json.dumps([design_to_dict(d) for d in self.designs_now()], sort_keys=True)
         if self._pit is None or self._pit[0] != key:
             p = self.project
             try:
-                pit = evaluate(self.design_now(), p.topo, p.blocks, self.config_with(None)).pit
+                pit = evaluate_pits(self.designs_now(), p.topo, p.blocks, self.config_with(None), 0, self._ev_cache)[0].pit
             except ValueError:
                 pit = None
             self._pit = (key, pit)
@@ -381,8 +500,9 @@ class AppState(OptimiseMixin, ProjectsMixin):
         if self.project_file is None:
             return {"error": "The demo has no project file to save into - open a project YAML to use Save."}
         w = self.work
+        pits = [design_to_dict(d) for d in self.designs_now()]
         self._last_stamp = save_state(self.project_file,
-                   design=design_to_dict(self.design_now()),
+                   design=pits[0], more_pits=pits[1:], landforms=self.lands_payload(),
                    stopes=[stope_to_dict(s) for s in self.stopes_now()],
                    development=[item_to_dict(i) for i in self.dev_now()],
                    plan={**{k: v for k, v in w["plan"].items() if k in EDITABLE},
@@ -406,6 +526,9 @@ class AppState(OptimiseMixin, ProjectsMixin):
         w = self.work
         if d.get("design"):
             w["design"] = d["design"]
+            w["pits"] = [d["design"], *(d.get("more_pits") or [])]
+            w["sel"] = 0
+        w["lands"] = list(d.get("landforms") or [])
         plan = d.get("plan") or {}
         w["plan"] = {k: float(plan[k]) for k in EDITABLE if k in plan}
         com = (plan.get("commodities") or [{}])[0]
@@ -424,13 +547,42 @@ class AppState(OptimiseMixin, ProjectsMixin):
             w["dev_settings"] = self._dev_settings_dict(dev_config_from_dict(ds))
         return {"loaded": body.get("file")}
 
+    @staticmethod
+    def _pit_code(evs) -> np.ndarray:
+        """Colour code of every cell (wall status, floor 1, road 5); where pits overlap the lowest one counts."""
+        codes = []
+        for e in evs:
+            f = e.fields
+            code = np.zeros(e.pit.z.shape, np.int8)
+            wall = f["in_pit"] & (f["distance"] > 0)
+            for r in e.walls.itertuples():
+                code[wall & (f["edge"] == int(r.wall) - 1)] = STATUS_CODE[r.status]
+            code[f["in_pit"] & (f["distance"] == 0)] = 1
+            code[f["road"]] = 5                  # spiral ramp road
+            codes.append(code)
+        if len(codes) == 1:
+            return codes[0]
+        z = np.stack([np.where(e.fields["in_pit"], e.pit.z, np.inf) for e in evs])
+        k = np.argmin(z, axis=0)
+        return np.take_along_axis(np.stack(codes), k[None], axis=0)[0]
+
     def _take(self, body: dict[str, Any]) -> None:
         """Keep what a page sent as the shared working state."""
         w = self.work
-        if body.get("design") is not None:
+        if body.get("pits"):
+            w["pits"] = list(body["pits"])
+            w["sel"] = min(max(int(body.get("sel") or 0), 0), len(w["pits"]) - 1)
+            if body.get("design") is not None:
+                w["pits"][w["sel"]] = body["design"]
+            w["design"] = w["pits"][w["sel"]]
+        elif body.get("design") is not None:
             w["design"] = body["design"]
+            if w["pits"]:
+                w["pits"][min(w["sel"], len(w["pits"]) - 1)] = body["design"]
         if body.get("plan"):
             w["plan"].update({k: v for k, v in body["plan"].items() if v is not None and k != "currency"})
+        if body.get("lands") is not None:
+            w["lands"] = list(body["lands"])
         if body.get("stopes") is not None:
             w["stopes"] = body["stopes"]
         if body.get("development") is not None:
@@ -441,11 +593,13 @@ class AppState(OptimiseMixin, ProjectsMixin):
             w["dev_settings"] = body["dev_settings"]
 
     def evaluate_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        from ..evaluate import evaluate_pits
+
         p = self.project
-        design = design_from_dict(body["design"], p.design.name)
         cfg = self.config_with(body.get("plan"))
-        ev = evaluate(design, p.topo, p.blocks, cfg)
-        self._take({"design": body["design"], "plan": body.get("plan")})
+        self._take({"design": body["design"], "plan": body.get("plan"), "pits": body.get("pits"), "sel": body.get("sel")})
+        designs, sel = self.designs_now(), min(self.work["sel"], len(self.designs_now()) - 1)
+        ev, evs = evaluate_pits(designs, p.topo, p.blocks, cfg, sel, self._ev_cache)
         crown = self._crown_check(ev.pit)
         if crown is not None:
             import pandas as pd
@@ -454,21 +608,15 @@ class AppState(OptimiseMixin, ProjectsMixin):
             if crown["status"] != "green":
                 order = {"green": 0, "yellow": 1, "red": 2}
                 ev.summary["overall_status"] = max(ev.summary["overall_status"], crown["status"], key=order.get)
-        f = ev.fields
-        code = np.zeros(p.topo.shape, np.int8)
-        status = {int(r.wall) - 1: STATUS_CODE[r.status] for r in ev.walls.itertuples()}
-        wall = f["in_pit"] & (f["distance"] > 0)
-        for e, c in status.items():
-            code[wall & (f["edge"] == e)] = c
-        code[f["in_pit"] & (f["distance"] == 0)] = 1
-        code[f["road"]] = 5                      # spiral ramp road
+        code = self._pit_code(evs)
         self.last = (ev, body)
         out = json_safe({
             "pit": self._round(self._sub(ev.pit.z)), "code": self._sub(code).ravel().tolist(),
             "summary": ev.summary, "walls": ev.walls.to_dict("records"), "benches": ev.benches.to_dict("records"),
             "floor_checks": ev.floor_checks.to_dict("records"),
         })
-        out["detail"] = self._detail(ev.pit.z, code, f["in_pit"])
+        in_pit = np.logical_or.reduce([e.fields["in_pit"] for e in evs])
+        out["detail"] = self._detail(ev.pit.z, code, in_pit)
         return out
 
     def _crown_check(self, pit) -> dict[str, Any] | None:
@@ -626,9 +774,13 @@ class AppState(OptimiseMixin, ProjectsMixin):
 
     def save_payload(self, body: dict[str, Any]) -> dict[str, Any]:
         p = self.project
-        design = design_from_dict(body["design"], p.design.name)
-        ev = evaluate(design, p.topo, p.blocks, self.config_with(body.get("plan")))
-        stem = f"{datetime.now():%Y%m%d_%H%M%S}_{design.name}"
+        from ..evaluate import evaluate_pits
+
+        self._take({"design": body.get("design"), "pits": body.get("pits"), "sel": body.get("sel")})
+        designs = self.designs_now()
+        ev, _ = evaluate_pits(designs, p.topo, p.blocks, self.config_with(body.get("plan")), self.work["sel"], self._ev_cache)
+        name = designs[0].name if len(designs) == 1 else f"{len(designs)}_pits"
+        stem = f"{datetime.now():%Y%m%d_%H%M%S}_{name}"
         paths = export_all(ev, self.output, stem, p.topo)
         return {"saved": [str(x) for x in paths]}
 
@@ -715,6 +867,10 @@ def make_handler(state: AppState):
                         return self._json(state.ug_evaluate_payload(body))
                     if self.path == "/api/projects/open":
                         return self._json(state.open_payload(body))
+                    if self.path == "/api/landforms":
+                        return self._json(state.lands_eval_payload(body))
+                    if self.path == "/api/landforms/export":
+                        return self._json(state.lands_export_payload(body))
                     if self.path == "/api/import-surface":
                         return self._json(json_safe(state.import_surface_payload(body)))
                     if self.path == "/api/projects/replace":

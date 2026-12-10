@@ -4,10 +4,24 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { createDevelopment } from "./dev.js";
 import { bindViewKeys } from "./views.js";
 import { createOreLayer } from "./ore.js";
+import { decorateToolbar } from "./icons.js";
+import { addThemeButton, initTheme, organisePanel } from "./panel.js";
 import { headLabel, headToggle, headValue } from "./headline.js";
 import { addLoadButton } from "./saves.js";
 import { addOpenButton, addReplacePanel } from "./open.js";
 import { createHistory } from "./history.js";
+
+initTheme();
+const PANEL_SPEC = [
+  { key: "stope", title: "Stope", open: true, badgeFrom: "Selected stope", parts: [{ sec: "Selected stope" }] },
+  { key: "dev", title: "Development", open: true, parts: [{ sec: "Development" }, { sec: "Development rules", sub: "Rules" }] },
+  { key: "results", title: "Results", open: true, parts: [{ sec: "Result" }, { sec: "Stopes", sub: "Stopes" }, { ids: ["save", "reset"], btns: true, sub: "Report" }] },
+  { key: "view", title: "View", open: true, parts: [{ ids: ["toggleOre", "oreMode", "oreBy"], btns: true, sub: "Block model" },
+    { ids: ["oreWaste", "oreBreaksRow", "gmin"], row: true }, { ids: ["toggleGround", "longView", "topView"], btns: true, sub: "Scene" }] },
+  { key: "cost", title: "Prices & costs", open: false, parts: [{ sec: "Price" }, { sec: "EBITDA", sub: "EBITDA settings" }] },
+  { key: "rock", title: "Rock & pillars", open: false, parts: [{ sec: "Rock" }] },
+  { key: "data", title: "Project data", open: false, parts: [{ ids: ["r_box"], strip: true, sub: "Block model & topography" }] },
+];
 
 const $ = (id) => document.getElementById(id);
 const hex = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -55,13 +69,17 @@ renderer.setPixelRatio(window.devicePixelRatio);
 renderer.shadowMap.enabled = true;
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = (() => {
+function skyTexture() {           // soft sky gradient (night blue in dark mode)
+  const dark = document.documentElement.dataset.theme === "dark";
   const c = document.createElement("canvas"); c.width = 2; c.height = 256;
   const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, "#5fb8f5"); g.addColorStop(0.6, "#a9dcff"); g.addColorStop(1, "#e9f7ff");
+  const st = dark ? ["#0a1220", "#16263b", "#2b3f57"] : ["#5fb8f5", "#a9dcff", "#e9f7ff"];
+  g.addColorStop(0, st[0]); g.addColorStop(0.6, st[1]); g.addColorStop(1, st[2]);
   x.fillStyle = g; x.fillRect(0, 0, 2, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
+}
+scene.background = skyTexture();
+window.addEventListener("themechange", () => { if (scene.background) scene.background.dispose(); scene.background = skyTexture(); });
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 50000);
 camera.up.set(0, 0, 1);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -430,13 +448,22 @@ function showSelected() {
   const name = lastRes.stopes[sel] ? lastRes.stopes[sel].stope : "";
   const sf = lastRes.surfaces.filter((r) => r.stope === name);
   const lab = { hw: "Hanging wall", fw: "Footwall", end: "End walls", back: "Back (roof)" };
-  $("stab").innerHTML = "<tr><th>Wall</th><th>HR</th><th>N'</th><th>Stable &le;</th><th>Cave &gt;</th><th></th></tr>"
-    + sf.map((r) => `<tr title="area ${fx(r.area_m2, 0)} m2, C ${fx(r.c, 1)}"><td>${lab[r.surface]}</td><td>${fx(r.hr)}</td><td>${fx(r.n_prime)}</td>`
+  const room = (r) => (r.hr <= r.hr_stable ? `stable, ${fx(r.hr_stable - r.hr)} m to spare` : r.hr < r.hr_cave ? "needs support (between the limits)" : "likely to cave");
+  $("stab").innerHTML = `<caption class="tcap">Wall stability (Mathews graph): a wall is stable while its hydraulic radius stays below the stable limit and is likely to cave above the cave limit.</caption>`
+    + "<tr><th>Wall</th><th title='Hydraulic radius = wall area / perimeter'>Hydraulic<br>radius (m)</th><th title=\"Modified stability number N' = Q' x A x B x C (rock quality, stress, joint orientation, gravity)\">Stability<br>number N'</th>"
+    + "<th title='Largest hydraulic radius that stands unsupported for this N'>Stable<br>up to (m)</th><th title='Above this hydraulic radius the wall is likely to cave'>Caves<br>above (m)</th><th></th></tr>"
+    + sf.map((r) => `<tr title="${lab[r.surface]}: ${room(r)} | area ${fx(r.area_m2, 0)} m², gravity factor C ${fx(r.c, 1)}"><td>${lab[r.surface]}</td><td>${fx(r.hr)}</td><td>${fx(r.n_prime)}</td>`
       + `<td>${fx(r.hr_stable)}</td><td>${fx(r.hr_cave)}</td><td>${chip(r.status)}</td></tr>`).join("");
   const ck = lastRes.checks.filter((r) => r.stope === name);
   const r = lastRes.stopes[sel];
-  $("checks").innerHTML = ck.map((c) => `<tr title="${c.note}"><td>${c.check}</td><td>${c.value}</td><td>${chip(c.status)}</td></tr>`).join("")
-    + (r ? `<tr title="revenue ${money(r.revenue)}, stoping ${money(r.cost_stoping)}, processing+G&A ${money(r.cost_processing)}, development ${money(r.cost_development)}, backfill ${money(r.cost_backfill)}"><td>margin</td><td>${cur()} ${money(r.margin)}</td><td>${chip(r.economics)}</td></tr>` : "");
+  const NAME = { "crown pillar": "Crown pillar", "rib pillar": "Rib pillar", width: "Stope width", dip: "Stope dip" };
+  const WHAT = { "crown pillar": "rock left between the stope top and the pit or topography",
+    "rib pillar": "rock left between this stope and the nearest other stope",
+    width: "narrowest width the stoping method can mine", dip: "steep enough for broken ore to flow down" };
+  $("checks").innerHTML = `<caption class="tcap">Design checks for this stope</caption><tr><th>Check</th><th>Value</th><th>Limit</th><th></th></tr>`
+    + ck.map((c) => `<tr title="${WHAT[c.check] || ""}"><td>${NAME[c.check] || c.check}</td><td>${c.value}</td><td class="lim">${c.note}</td><td>${chip(c.status)}</td></tr>`).join("")
+    + (r ? `<tr title="revenue ${cur()} ${money(r.revenue)} minus stoping ${money(r.cost_stoping)}, processing + G&A ${money(r.cost_processing)}, development ${money(r.cost_development)}, backfill ${money(r.cost_backfill)}"><td>Margin</td><td>${cur()} ${money(r.margin)}</td><td class="lim">revenue minus all costs</td><td>${chip(r.economics)}</td></tr>` : "")
+    + `<tr><td colspan="4" class="hint">green = meets the limit · yellow = close (within tolerance) · red = fails. Hover a row for details.</td></tr>`;
 }
 
 // ------------------------------------------------------------------------------------------ buttons and views
@@ -505,7 +532,9 @@ $("delDev").onclick = () => { rec(); dev.del(); };
 $("copyDev").onclick = () => copyDev("beside");
 addLoadButton();
 addOpenButton();
-addReplacePanel();
+addReplacePanel().then(() => organisePanel("ug", PANEL_SPEC));
+addThemeButton();
+decorateToolbar();
 
 // Ctrl+C copies the picked stope or tunnel; Ctrl+V pastes a copy where the mouse points (same depth)
 let clip = null, lastPointer = null;

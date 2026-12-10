@@ -95,3 +95,63 @@ def test_block_layer_has_waste_flag_and_code_columns(tmp_path: Path):
     assert len(ore["o"]) == n and set(ore["o"]) == {0, 1}                   # ore and waste blocks, flagged
     assert ore["cat"]["domain"]["labels"] == ["1", "2"] and len(ore["cat"]["domain"]["v"]) == n
     assert all(c not in ore["cat"] for c in ("x", "y", "z", ore["element"]))  # coordinates and grade are not codes
+
+
+def _second_pit(d: dict, dx: float) -> dict:
+    e = dict(d)
+    e["floor"] = [[x + dx, y] for x, y in d["floor"]]
+    e["name"] = "east"
+    return e
+
+
+def test_several_pits_evaluate_save_and_reload(tmp_path: Path):
+    import numpy as np
+
+    from geomineplan.evaluate import evaluate, evaluate_pits
+    from geomineplan.newproject import write_demo
+    from geomineplan.project import load_project
+
+    pf = write_demo(tmp_path / "demo")
+    p = load_project(pf)
+    d1 = design_to_dict(p.design)
+    xs = [x for x, _ in d1["floor"]]
+    far = _second_pit(d1, 3 * (max(xs) - min(xs)) + 400)       # well away: no shared ground
+    from geomineplan.project import design_from_dict
+    pits = [p.design, design_from_dict(far)]
+    comb, evs = evaluate_pits(pits, p.topo, p.blocks, p.config)
+    one = evaluate(pits[1], p.topo, p.blocks, p.config).summary
+    assert comb.summary["waste_t"] == __import__("pytest").approx(evs[0].summary["waste_t"] + one["waste_t"], rel=0.01)
+    assert len(comb.summary["pits"]) == 2 and comb.summary["pits"][1]["name"] == "east"
+    assert np.all(comb.pit.z <= np.fmin(evs[0].pit.z, evs[1].pit.z) + 1e-9)
+    # two copies of the same pit: the shared ground counts once
+    same, _ = evaluate_pits([p.design, p.design], p.topo, p.blocks, p.config)
+    assert same.summary["ore_t"] == __import__("pytest").approx(evs[0].summary["ore_t"], rel=1e-6)
+    # through the app: evaluate with two pits, Save, reload -> both pits back
+    st = AppState(p, tmp_path / "out", pf, tmp_path)
+    near = _second_pit(d1, max(xs) - min(xs) + 120)
+    r = st.evaluate_payload({"design": near, "plan": None, "pits": [d1, near], "sel": 1})
+    assert len(r["summary"]["pits"]) == 2 and r["summary"]["selected"] == 1
+    st.state_save_payload({})
+    q = load_project(pf)
+    assert [d.name for d in q.pits] == [p.design.name, "east"]
+    assert st.init_payload()["sel"] == 1 and len(st.init_payload()["pits"]) == 2
+    # removing the second pit and saving drops the section
+    st.evaluate_payload({"design": d1, "plan": None, "pits": [d1], "sel": 0})
+    st.state_save_payload({})
+    assert load_project(pf).more_pits == [] and "more_pits" not in pf.read_text(encoding="utf-8")
+
+
+def test_pit_at_topography_edge_is_flagged():
+    from geomineplan.evaluate import evaluate
+    from geomineplan.project import design_from_dict
+
+    p = demo_project()
+    ok = evaluate(p.design, p.topo, p.blocks, p.config).floor_checks
+    assert "topography edge" not in set(ok.check)
+    d = design_to_dict(p.design)
+    x0 = p.topo.x0 + 20                                                     # floor right at the west edge
+    xs = [x for x, _ in d["floor"]]
+    d["floor"] = [[x - min(xs) + x0, y] for x, y in d["floor"]]
+    fc = evaluate(design_from_dict(d), p.topo, p.blocks, p.config).floor_checks
+    row = fc[fc.check == "topography edge"]
+    assert len(row) == 1 and row.status.iloc[0] == "yellow"

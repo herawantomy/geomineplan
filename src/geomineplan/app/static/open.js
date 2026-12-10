@@ -5,15 +5,15 @@ const STD = [["x", "X centre"], ["y", "Y centre"], ["z", "Z centre"], ["dx", "Bl
 
 const CSS = `
 .odlg { position:fixed; inset:0; z-index:30; background:rgba(23,50,79,.35); display:flex; align-items:center; justify-content:center; }
-.odlg .box { width:560px; max-height:88vh; overflow-y:auto; background:var(--panel); border:3px solid #fff; border-radius:16px;
-  box-shadow:0 8px 30px rgba(23,50,79,.35); padding:14px 16px; }
-.odlg h3 { margin:10px 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:#fff;
-  background:linear-gradient(#4aa3ff,#2f7fe0); border-radius:10px; padding:4px 10px; }
+.odlg .box { width:560px; max-height:88vh; overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  box-shadow:0 12px 36px rgba(16,32,56,.3); padding:14px 16px; }
+.odlg h3 { margin:12px 0 6px; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#34465a;
+  background:var(--sec, #eef2f7); border-left:3px solid var(--accent); border-radius:4px; padding:5px 9px; }
 .odlg .plist { display:flex; flex-wrap:wrap; gap:6px; }
-.odlg .plist button.cur { border-color:var(--green); }
+.odlg .plist button.cur { border-color:var(--accent); color:var(--accent); font-weight:600; }
 .odlg .f { display:grid; grid-template-columns:150px 1fr; gap:6px; align-items:center; margin:4px 0; }
 .odlg select, .odlg input[type=text], .odlg input[type=number] { width:100%; background:#fff; color:var(--text);
-  border:2px solid var(--line); border-radius:8px; padding:3px 5px; font:inherit; }
+  border:1px solid var(--line); border-radius:5px; padding:3px 6px; font:inherit; }
 .odlg .cols { display:grid; grid-template-columns:1fr 1fr; gap:2px 12px; }
 .odlg .err { color:#c0392b; font-weight:600; } .odlg .ok { color:#1d8a2e; font-weight:600; }
 .odlg .top { display:flex; justify-content:space-between; align-items:center; }`;
@@ -39,7 +39,7 @@ export function addOpenButton() {
 async function openDialog() {
   const dlg = document.createElement("div"); dlg.className = "odlg";
   dlg.innerHTML = `<div class="box">
-    <div class="top"><b style="font-size:16px;color:#1e5fbf">Open project</b><button data-x="close">Close</button></div>
+    <div class="top"><b style="font-size:16px;color:var(--text)">Open project</b><button data-x="close">Close</button></div>
     <div class="hint" id="o_root"></div>
     <h3>Projects</h3><div class="plist" id="o_list"><span class="hint">loading...</span></div>
     <h3>New project from your files</h3>

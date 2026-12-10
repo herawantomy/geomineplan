@@ -241,6 +241,32 @@ def _wall_rows(design: PitDesign, pit: Grid, topo: Grid, fields: dict[str, np.nd
     return pd.DataFrame(rows)
 
 
+def touches_edge(mask: np.ndarray, ground: np.ndarray) -> bool:
+    """True when the cells in ``mask`` reach the edge of the topography grid or a cell with no topography, i.e.
+    the pit (or shell) would carry on beyond the ground the project has and is cut there."""
+    if not mask.any():
+        return False
+    if mask[0].any() or mask[-1].any() or mask[:, 0].any() or mask[:, -1].any():
+        return True
+    hole = ~np.isfinite(ground)
+    if not hole.any():
+        return False
+    near = hole.copy()
+    near[1:] |= hole[:-1]
+    near[:-1] |= hole[1:]
+    near[:, 1:] |= hole[:, :-1]
+    near[:, :-1] |= hole[:, 1:]
+    return bool((mask & near).any())
+
+
+def _edge_check(in_pit: np.ndarray, ground: np.ndarray) -> dict[str, str] | None:
+    if not touches_edge(in_pit, ground):
+        return None
+    return {"check": "topography edge", "value": "pit reaches it", "status": "yellow",
+            "note": "the pit carries on beyond the topography and is cut there: tonnes and costs beyond are missing "
+                    "(use a topography that covers the whole pit)"}
+
+
 def _floor_checks(design: PitDesign, cfg: PlanConfig) -> pd.DataFrame:
     poly = design.polygon()
     rows = []
@@ -318,6 +344,9 @@ def evaluate(design: PitDesign, topo: Grid, blocks: pd.DataFrame, cfg: PlanConfi
     metal = ore_t * grade / OZ if main.unit == "g/t" else ore_t * grade / 100.0
     walls = _wall_rows(design, pit, full_topo, fields, mb, cfg, waste_by_edge)
     floor = _floor_checks(design, cfg)
+    edge = _edge_check(fields_full["in_pit"], full_topo.z)
+    if edge is not None:
+        floor = pd.concat([floor, pd.DataFrame([edge])], ignore_index=True)
     statuses = list(walls.status) + list(floor.status)
     benches = _bench_table(design, pit, topo, mb, cfg)
     summary: dict[str, float | str] = {
@@ -417,3 +446,68 @@ def evaluate_surface(surface: Grid, topo: Grid, blocks: pd.DataFrame, cfg: PlanC
     return {"ore_t": ore_t, "grade": grade, "metal": metal, "recovered_metal": metal * main.recovery,
             "waste_t": waste_t, "strip_ratio": waste_t / ore_t if ore_t > 0 else float("inf"), **eco,
             **ebitda_lines(eco["margin"], eco["revenue"], ore_t, cfg)}
+
+
+def evaluate_pits(designs: list[PitDesign], topo: Grid, blocks: pd.DataFrame, cfg: PlanConfig, selected: int = 0,
+                  cache: dict | None = None) -> tuple[Evaluation, list[Evaluation]]:
+    """Evaluate several pits of one project together.
+
+    Every pit is evaluated on its own (walls, floor checks, its own tonnes); the totals come from the combined pit
+    surface (the lowest of all pits in every cell), so ground shared by two pits that overlap is counted once.
+
+    Args:
+        designs: the pit designs (at least one).
+        topo, blocks, cfg: as for :func:`evaluate`.
+        selected: index of the pit whose walls, floor checks and benches go into the result.
+        cache: optional dict kept between calls; pits whose design and parameters did not change are reused.
+
+    Returns:
+        ``(combined, per_pit)``: ``combined`` is the selected pit's :class:`Evaluation` with the combined pit
+        surface and totals in ``summary`` (plus ``summary["pits"]``, one row per pit); ``per_pit`` holds each
+        pit's own evaluation. With one pit, ``combined`` is simply that pit's evaluation.
+    """
+    import json
+    from dataclasses import asdict
+
+    if not designs:
+        raise ValueError("a project needs at least one pit")
+    selected = min(max(int(selected), 0), len(designs) - 1)
+    evs = []
+    ckey = json.dumps(asdict(cfg), sort_keys=True, default=str)
+    for d in designs:
+        key = (json.dumps(asdict(d), sort_keys=True, default=str), ckey, id(blocks), id(topo))
+        ev = cache.get(key) if cache is not None else None
+        if ev is None:
+            ev = evaluate(d, topo, blocks, cfg)
+            if cache is not None:
+                if len(cache) > 4 * len(designs) + 8:
+                    cache.clear()
+                cache[key] = ev
+        evs.append(ev)
+    if len(evs) == 1:                      # a copy: callers may add checks to it, the cached one stays as it is
+        e = evs[0]
+        return Evaluation(e.design, e.pit, e.fields, dict(e.summary), e.benches, e.walls, e.floor_checks.copy(), e.blocks), evs
+    z = evs[0].pit.z.copy()
+    for ev in evs[1:]:
+        z = np.fmin(z, ev.pit.z)
+    pit = topo.like(z)
+    sel = evs[selected]
+    tot = evaluate_surface(pit, topo, blocks, cfg, designs[selected].bench_height)
+    rows = []
+    for d, ev in zip(designs, evs, strict=True):
+        s = ev.summary
+        rows.append({"name": d.name, "floor_rl": d.floor_rl, "ore_t": s["ore_t"], "grade": s["grade"],
+                     "waste_t": s["waste_t"], "strip_ratio": s["strip_ratio"], "margin": s["margin"],
+                     "ebitda": s["ebitda"], "overall_status": s["overall_status"]})
+    summary = dict(sel.summary)
+    summary.update({k: v for k, v in tot.items() if k in summary or k in ("ebitda", "ebitda_margin_pct")})
+    ore_t = summary["ore_t"]
+    summary["cost_per_t_ore"] = summary["total_cost"] / ore_t if ore_t > 0 else float("nan")
+    summary["pit_depth_m"] = max(float(ev.summary["pit_depth_m"]) for ev in evs)
+    for c in ("walls_red", "walls_yellow", "walls_green"):
+        summary[c] = int(sum(int(ev.summary[c]) for ev in evs))
+    summary["overall_status"] = _worst(*(ev.summary["overall_status"] for ev in evs))
+    summary["pits"] = rows
+    summary["selected"] = selected
+    combined = Evaluation(sel.design, pit, sel.fields, summary, sel.benches, sel.walls, sel.floor_checks.copy(), sel.blocks)
+    return combined, evs

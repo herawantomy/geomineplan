@@ -10,6 +10,8 @@ inputs:
   density: 2.7                      # optional, when the model has no density column
 plan:   {...}                       # PlanConfig keys
 design: {floor: [[x, y], ...], floor_rl: 300, bench_height: 10, ...}
+more_pits: [{floor: ..., floor_rl: ..., name: north}]   # optional further pits, same keys as design
+landforms: [{kind: dump | stockpile, footprint: [[x, y], ...], top_rl: , ...}]   # optional, see landform.py
 underground: {...}                  # optional StopeConfig keys (stope editor)
 stopes: [{x: , y: , z: , strike: , dip: , length: , height: , width: , name: }]   # optional
 development_settings: {...}         # optional DevConfig keys (profiles, grades, truck, standoffs)
@@ -50,6 +52,13 @@ class Project:
     dev_config: DevConfig = field(default_factory=DevConfig)
     development: list[Item] = field(default_factory=list)
     topo_opt: Grid | None = None   # optional optimiser topography (larger area, coarser cells)
+    more_pits: list[PitDesign] = field(default_factory=list)   # pits 2, 3, ... (``design`` is pit 1)
+    landforms: list = field(default_factory=list)   # waste dumps and stockpiles (:class:`~geomineplan.landform.Landform`)
+
+    @property
+    def pits(self) -> list[PitDesign]:
+        """All pit designs: ``design`` first, then ``more_pits``."""
+        return [self.design, *self.more_pits]
 
 
 def design_from_dict(d: dict[str, Any], default_name: str = "design") -> PitDesign:
@@ -123,7 +132,12 @@ def load_project(path: str | Path) -> Project:
     topo_opt = None
     if inputs.get("topography_optimise"):
         topo_opt = _read_topography(base / inputs["topography_optimise"], inputs)
-    return Project(topo, blocks, cfg, design, d.get("name", path.stem), base, ug, stopes, devc, dev, topo_opt)
+    more = [design_from_dict(x, f"pit {k + 2}") for k, x in enumerate(d.get("more_pits") or [])]
+    from .landform import landform_from_dict
+
+    lands = [landform_from_dict(x, f"{x.get('kind', 'dump')} {k + 1}") for k, x in enumerate(d.get("landforms") or [])]
+    return Project(topo, blocks, cfg, design, d.get("name", path.stem), base, ug, stopes, devc, dev, topo_opt, more,
+                   lands)
 
 
 def demo_project() -> Project:
@@ -252,10 +266,13 @@ def read_saved(path: str | Path, file: str) -> dict[str, Any]:
 
 def save_state(path: str | Path, design: dict[str, Any] | None = None, stopes: list | None = None,
                development: list | None = None, plan: dict[str, float] | None = None,
-               underground: dict[str, float] | None = None, development_settings: dict[str, Any] | None = None) -> Path:
+               underground: dict[str, float] | None = None, development_settings: dict[str, Any] | None = None,
+               more_pits: list | None = None, landforms: list | None = None) -> Path:
     """Write the app's working state into a project YAML, and keep a timestamped copy of it.
 
-    ``design``, ``stopes`` and ``development`` replace their whole sections (in place); ``plan``,
+    ``design`` (pit 1), ``more_pits`` (pits 2, 3, ...; an empty list removes the section), ``landforms`` (dumps
+    and stockpiles; an empty list removes the section), ``stopes`` and
+    ``development`` replace their whole sections (in place); ``plan``,
     ``underground`` and ``development_settings`` values replace single keys so comments stay (missing keys are
     added). Every save is also kept as ``saves/<name>_YYYYMMDD_HHMMSS.yaml`` next to the project, and the file as it
     was before the first save as ``saves/<name>_original.yaml``, so any version can be loaded again.
@@ -282,6 +299,14 @@ def save_state(path: str | Path, design: dict[str, Any] | None = None, stopes: l
 
     if design is not None:
         lines = _replace_section(lines, "design", dump("design", design, "saved from the app"))
+    if more_pits is not None:
+        if more_pits:
+            lines = _replace_section(lines, "more_pits", dump("more_pits", more_pits, "pits 2, 3, ... saved from the app"))
+        else:
+            lines = _replace_section(lines, "more_pits", [])
+    if landforms is not None:
+        block = dump("landforms", landforms, "dumps and stockpiles saved from the app") if landforms else []
+        lines = _replace_section(lines, "landforms", block)
     if stopes is not None:
         lines = _replace_section(lines, "stopes", dump("stopes", stopes, "saved from the app"))
     if development is not None:
