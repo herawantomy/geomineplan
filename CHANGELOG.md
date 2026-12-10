@@ -5,6 +5,14 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-10
+
+Waste dumps and stockpiles, several pits in one project, and a new look (grouped panel, dark mode).
+
+**Upgrade notes:** project files gain two optional sections, `more_pits:` (pits 2, 3, ...) and `landforms:` (dumps
+and stockpiles). Older project files open unchanged. A file saved with several pits or dumps still opens in 0.8.0,
+which ignores those two sections and shows pit 1 only.
+
 ### Added
 - Underground page: the stope stability and design-check tables say what they show - full column names with units
   (hydraulic radius, stability number N', stable up to, caves above), a one-line explanation, a **Limit** column for
