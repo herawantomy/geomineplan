@@ -5,6 +5,16 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 
 ## Unreleased
 
+### Added
+- **Existing pit** (Design panel): show a pit shell or pit design from another program - DXF (3DFACE, polyface
+  mesh, or crest/toe strings triangulated and clipped to the crest), `.tridb` or `x, y, z` grid CSV - in purple
+  with its ore, grade, waste, strip ratio and EBITDA. New module `geomineplan.importsurface`
+  (`read_dxf`, `surface_from_file`), endpoint `/api/import-surface`, upload kind `surface`.
+- Click the headline to switch between EBITDA and margin (remembered in the browser), on both pages.
+
+### Changed
+- Open dialog: the topography field is shown from the start, not only after a block model is chosen.
+
 ## 0.8.0 - 2026-12-09
 
 First public release.

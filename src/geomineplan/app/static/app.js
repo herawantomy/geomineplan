@@ -6,7 +6,8 @@ import { bindViewKeys } from "./views.js";
 import { createOreLayer } from "./ore.js";
 import { createWallEditor } from "./wall.js";
 import { addLoadButton } from "./saves.js";
-import { addOpenButton } from "./open.js";
+import { addOpenButton, uploadFile } from "./open.js";
+import { headLabel, headToggle, headValue } from "./headline.js";
 
 const $ = (id) => document.getElementById(id);
 // Toy-world palette (bright grass, warm sand benches, candy status tints) in linear-ish sRGB 0..1.
@@ -384,13 +385,15 @@ function showLabels(walls) {
   }
 }
 
+let lastRes = null;
 function show(res) {
+  lastRes = res;
   paintTerrain(res.pit, res.code);
   paintDetail(res.detail);
   if (wallEd && wallEd.selected() >= 0 && !wallEd.dragging()) wallEd.redraw();
   showLabels(res.walls);
   const s = res.summary;
-  $("smargin").innerHTML = `${chip(s.overall_status)} EBITDA ${cur()} ${money(s.ebitda)}`;
+  $("smargin").innerHTML = `${chip(s.overall_status)} ${headLabel()} ${cur()} ${money(headValue(s))}`;
   $("sline").textContent = `${tonnes(s.ore_t)} ore @ ${fx(s.grade, 2)} ${s.grade_unit} · strip ${fx(s.strip_ratio, 1)} · `
     + `${s.walls_red} red / ${s.walls_yellow} yellow / ${s.walls_green} green walls`;
   const k = [["Ore", tonnes(s.ore_t)], ["Grade", `${fx(s.grade, 2)} ${s.grade_unit}`],
@@ -423,6 +426,7 @@ $("toggleUG").onclick = () => { ugGroup.visible = !ugGroup.visible; };
 $("saveState").onclick = () => saveState({ design, plan });
 addLoadButton();
 addOpenButton();
+headToggle($("smargin"), () => { if (lastRes) show(lastRes); if (IMP) showImported(IMP); });
 
 // ------------------------------------------------------------------------------------------ shared save + underground
 function saveState(body) {
@@ -569,6 +573,39 @@ function showDesign(r) {
     + `margin ${cur()} ${money(d.margin)} (shell ${money(s.margin)})`;
   $("opt_desbtns").style.display = "";
 }
+// ------------------------------------------------------------------------- existing pit from a file
+let impMesh = null, IMP = null;
+function clearImported(keepData) {
+  if (impMesh) { scene.remove(impMesh); impMesh.children.forEach((c) => c.geometry.dispose()); impMesh = null; }
+  if (!keepData) { IMP = null; $("imp_msg").textContent = ""; $("imp_btns").style.display = "none"; }
+  $("imp_show").textContent = "Show pit";
+}
+function showImported(r) {
+  clearImported(true);
+  IMP = r;
+  impMesh = surfaceMesh(r, 0xa040ff, 0x5a1a99);
+  scene.add(impMesh);
+  $("imp_show").textContent = "Hide pit";
+  const t = r.totals, i = r.info, el = INIT.ore.unit;
+  $("imp_msg").innerHTML = `<b style="color:#5a1a99">&#9632; ${i.name}</b> (${i.source}): ${fx(i.area_ha, 1)} ha, floor ${fx(i.floor_rl, 0)} m RL<br>`
+    + `Ore ${tonnes(t.ore_t)} @ ${fx(t.grade, 2)} ${el} · waste ${tonnes(t.waste_t)} · strip ${fx(t.strip_ratio, 1)} · `
+    + `${headLabel()} ${cur()} ${money(headValue(t))}`;
+  $("imp_btns").style.display = "";
+}
+$("imp_file").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  $("imp_msg").textContent = `Reading ${f.name}...`;
+  try {
+    const up = await uploadFile("surface", f);
+    if (!up) return;
+    const r = await fetch("/api/import-surface", { method: "POST", body: JSON.stringify({ file: up.file, label: f.name, plan }) }).then((x) => x.json());
+    if (r.error) { clearImported(false); $("imp_msg").textContent = r.error; } else showImported(r);
+  } catch (err) { $("imp_msg").textContent = String(err); }
+  e.target.value = "";
+};
+$("imp_show").onclick = () => { if (impMesh) clearImported(true); else if (IMP) showImported(IMP); };
+$("imp_clear").onclick = () => clearImported(false);
+
 let clsCloud = null;
 function clearClasses() { if (clsCloud) { scene.remove(clsCloud); clsCloud.geometry.dispose(); clsCloud = null; } $("opt_cls").textContent = ""; $("opt_blocks").textContent = "Ore / waste blocks"; }
 function showClasses(r) {

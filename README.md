@@ -56,7 +56,8 @@ In the app press **Open** (top bar, both pages):
 1. **Projects** lists every project in the projects folder (`Input/` by default, `--projects` to change) and
    the demo; click one to open it.
 2. **New project from your files**: choose the block model (CSV, one row per block, or a `.DAT` file) and,
-   optionally, the topography (CSV of `x, y, z` grid points, or a `.tridb` surface). The app reads the columns
+   optionally, the topography (CSV of `x, y, z` grid points, or a `.tridb` surface; the field is there from the
+   start, so either file can be chosen first). The app reads the columns
    and guesses which is which (`EAST/NORTH/RL`, `SG` for density, grade columns such as `AU`, `CU_PCT`); check
    them, pick the grade column, unit (g/t or %), price and recovery, and whether the model holds every block or
    ore blocks only. Block size and density can be typed as numbers when the model has no column for them.
@@ -189,6 +190,26 @@ Checked on a real feasibility study: designed from a shell holding the same ore 
 study's benches and road, the pit came within 2-3 % of the study's design pit in ore, grade and waste, over the same
 footprint area. Road switchbacks, pit exits and roads between pits are not drawn, so treat the result as a check
 of the shell and a starting outline, not as the final design.
+
+## Existing pit from another program
+
+**Existing pit** (Design panel) shows a pit shell or pit design made elsewhere in purple over the topography, with
+its ore, grade, waste, strip ratio and EBITDA (or margin) at the prices and costs on screen. It reads:
+
+- **DXF** (ASCII): 3DFACE triangles or a polyface mesh are used as the surface. A DXF with only strings (bench
+  crest and toe strings as 3D polylines, or LWPOLYLINE contours at their elevation) is triangulated from the
+  string points and clipped to the largest closed string, the pit crest;
+- **.tridb** wireframe: every triangulation in the file (the lowest one where they overlap);
+- **CSV** of `x, y, z` grid points.
+
+The file must be in the project coordinates. The pit is never above the ground: where the file is higher, or has
+no data, the topography is kept. **Hide pit** / **Remove** clear it; the dragged design is not changed.
+
+## Headline: EBITDA or margin
+
+Click the headline figure (top left, both pages) to switch between **EBITDA** (with the EBITDA settings) and
+**margin** (revenue minus mining, processing and G&A, as before the EBITDA settings). The choice is remembered in
+the browser.
 
 ## Limitations
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from ..newproject import (
     BLOCK_SUFFIXES,
     TOPO_SUFFIXES,
@@ -46,7 +48,9 @@ class ProjectsMixin:
 
     def upload(self, kind: str, name: str, stream, length: int) -> dict[str, Any]:
         """Store one uploaded file in ``<root>/_uploads`` and describe it."""
-        ok = BLOCK_SUFFIXES if kind == "blocks" else TOPO_SUFFIXES if kind == "topo" else ()
+        from ..importsurface import SURFACE_SUFFIXES
+
+        ok = {"blocks": BLOCK_SUFFIXES, "topo": TOPO_SUFFIXES, "surface": SURFACE_SUFFIXES}.get(kind, ())
         suffix = Path(name).suffix.lower()
         if suffix not in ok:
             return {"error": f"{kind}: use a {' or '.join(ok)} file"}
@@ -67,6 +71,28 @@ class ProjectsMixin:
         if kind == "blocks":
             out.update(inspect_blocks(dst))
         return out
+
+    def import_surface_payload(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Show an existing pit (shell or design from another program) uploaded as ``surface.<ext>``."""
+        from ..evaluate import evaluate_surface
+        from ..importsurface import surface_from_file
+
+        f = self.root / UPLOADS / Path(str(body.get("file", ""))).name
+        if not f.is_file():
+            return {"error": "choose a pit file first"}
+        p = self.project
+        try:
+            surf, info = surface_from_file(f, p.topo, body.get("name") or None)
+        except (ValueError, KeyError) as e:
+            return {"error": str(e)}
+        cfg = self.config_with(body.get("plan"))
+        mined = "mined" if "mined" in p.blocks.columns else None
+        tot = evaluate_surface(surf, p.topo, p.blocks, cfg, float(p.design.bench_height), exclude_mined=mined)
+        self._imported = {"surface": surf, "info": info, "totals": tot}
+        tz, z = self._sub(p.topo.z), self._sub(surf.z)
+        idx = np.nonzero((z < tz - 0.5).ravel())[0]
+        info["name"] = str(body.get("label") or info["file"])
+        return {"idx": idx.tolist(), "z": self._round(z.ravel()[idx]), "totals": tot, "info": info}
 
     def create_payload(self, body: dict[str, Any]) -> dict[str, Any]:
         up = self.root / UPLOADS

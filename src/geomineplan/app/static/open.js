@@ -18,6 +18,14 @@ const CSS = `
 .odlg .err { color:#c0392b; font-weight:600; } .odlg .ok { color:#1d8a2e; font-weight:600; }
 .odlg .top { display:flex; justify-content:space-between; align-items:center; }`;
 
+// upload one file to <projects>/_uploads; returns the server's description or throws with its error
+export async function uploadFile(kind, file) {
+  const r = await fetch(`/api/upload?kind=${kind}&name=${encodeURIComponent(file.name)}`, { method: "POST", body: file })
+    .then((x) => x.json()).catch(() => ({ error: "upload failed" }));
+  if (r.error) throw new Error(r.error);
+  return r;
+}
+
 export function addOpenButton() {
   const bar = document.getElementById("undobar");
   if (!bar || document.getElementById("openProj")) return;
@@ -40,6 +48,8 @@ async function openDialog() {
       (full models only). Files are copied into the projects folder; nothing else on your computer changes.</div>
     <div class="f"><label>Block model</label><input type="file" id="o_bm" accept=".csv,.dat"></div>
     <div class="hint" id="o_bminfo"></div>
+    <div class="f"><label>Topography (optional)</label><input type="file" id="o_topo" accept=".csv,.tridb"></div>
+    <div class="hint" id="o_topoinfo"></div>
     <div id="o_map" style="display:none">
       <div class="f"><label>Grade column</label><select id="o_grade"></select></div>
       <div class="f"><label>Grade unit</label><select id="o_unit"><option value="g/t">g/t (price per ounce)</option><option value="%">% (price per tonne of metal)</option></select></div>
@@ -47,8 +57,6 @@ async function openDialog() {
       <div class="f"><label>Block model holds</label><select id="o_type"><option value="full">every block (ore and waste)</option><option value="ore_only">ore blocks only</option></select></div>
       <div class="hint">Columns (pick yours; size and density can be numbers if the model has no column):</div>
       <div class="cols" id="o_cols"></div>
-      <div class="f"><label>Topography (optional)</label><input type="file" id="o_topo" accept=".csv,.tridb"></div>
-      <div class="hint" id="o_topoinfo"></div>
       <div class="f"><label>Project name</label><input type="text" id="o_name"></div>
       <div class="btns"><button class="primary" id="o_create">Create and open</button></div>
     </div>

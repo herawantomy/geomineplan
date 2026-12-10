@@ -693,6 +693,8 @@ def make_handler(state: AppState):
                         return self._json(state.ug_evaluate_payload(body))
                     if self.path == "/api/projects/open":
                         return self._json(state.open_payload(body))
+                    if self.path == "/api/import-surface":
+                        return self._json(json_safe(state.import_surface_payload(body)))
                     if self.path == "/api/projects/create":
                         return self._json(state.create_payload(body))
                     if self.path == "/api/ug/save":

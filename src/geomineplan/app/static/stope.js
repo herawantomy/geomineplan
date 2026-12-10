@@ -4,6 +4,7 @@ import { OrbitControls } from "./vendor/OrbitControls.js";
 import { createDevelopment } from "./dev.js";
 import { bindViewKeys } from "./views.js";
 import { createOreLayer } from "./ore.js";
+import { headLabel, headToggle, headValue } from "./headline.js";
 import { addLoadButton } from "./saves.js";
 import { addOpenButton } from "./open.js";
 import { createHistory } from "./history.js";
@@ -403,7 +404,7 @@ function show(res) {
   stopes.forEach((_, i) => drawStope(i));
   const s = res.summary, ds = res.dev.summary;
   const worst = [s.overall_status, ds.overall_status].sort((a, b) => ["green", "yellow", "red"].indexOf(b) - ["green", "yellow", "red"].indexOf(a))[0];
-  $("smargin").innerHTML = `${chip(worst)} EBITDA ${cur()} ${money(s.ebitda)} · after development ${cur()} ${money(s.ebitda - ds.net_cost)}`;
+  $("smargin").innerHTML = `${chip(worst)} ${headLabel()} ${cur()} ${money(headValue(s))} · after development ${cur()} ${money(headValue(s) - ds.net_cost)}`;
   $("sline").textContent = `${s.stopes} stopes · development ${fx(ds.total_m, 0)} m ${cur()} ${money(ds.net_cost)} (capital, not in EBITDA) · `
     + `${tonnes(s.mined_t)} @ ${fx(s.grade, 2)} ${s.grade_unit} · stopes ${s.red} red / ${s.yellow} yellow / ${s.green} green`;
   const dil = s.mined_t > 0 ? (100 * s.waste_t) / s.mined_t : 0;
@@ -423,6 +424,7 @@ function show(res) {
   showSelected();
   if (dev) dev.showPanel(res.dev);
 }
+headToggle($("smargin"), () => { if (lastRes) show(lastRes); });
 function showSelected() {
   if (!lastRes || !stopes[sel]) { $("stab").innerHTML = ""; $("checks").innerHTML = ""; return; }
   const name = lastRes.stopes[sel] ? lastRes.stopes[sel].stope : "";

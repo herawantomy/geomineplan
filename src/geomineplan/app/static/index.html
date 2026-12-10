@@ -52,6 +52,9 @@
   <div class="row"><label>Ramp grade (%)</label><input type="range" id="ramp_grade" min="4" max="16" step="0.1"><input type="number" id="ramp_grade_n" step="0.1"></div>
   <div class="row"><label>Ramp turns</label><select id="ramp_dir_sel"><option value="1">clockwise going up</option><option value="-1">anticlockwise going up</option></select><span></span></div>
   <div class="hint">The ramp is a road cut into the walls (grey). Drag the <b>gold ball</b> on the floor to choose where it reaches the floor; ramp width 0 = no road.</div>
+  <div class="row"><label>Existing pit</label><input type="file" id="imp_file" accept=".dxf,.tridb,.csv" title="A pit shell or pit design from another program: DXF (triangles or crest/toe strings), .tridb wireframe or x,y,z grid CSV, in the project coordinates"><span></span></div>
+  <div class="hint" id="imp_msg">Show a pit shell or design from another program (DXF, .tridb or x,y,z CSV) in purple, with its tonnes.</div>
+  <div class="btns" id="imp_btns" style="display:none"><button id="imp_show">Hide pit</button><button id="imp_clear">Remove</button></div>
 
   <h2>Price &amp; cost</h2>
   <div class="row"><label id="price_lbl">Price</label><input type="range" id="commodity_price"><input type="number" id="commodity_price_n"></div>
