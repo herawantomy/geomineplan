@@ -7,6 +7,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/herawantomy/geomineplan?label=release)](https://github.com/herawantomy/geomineplan/releases)
 
+![Open-pit design in 3D on the synthetic Demo Mine: EBITDA, ore tonnes and a red / yellow / green flag on every wall](docs/images/open_pit_design.jpg)
+
+![Underground stopes below the pit: Mathews stability per wall, pillar checks and development cost](docs/images/underground_stopes.jpg)
+
 Drag the pit floor, a wall, a stope or a tunnel (decline, drive, shaft) in 3D and the tonnes, the money (margin
 and EBITDA) and a **red / yellow / green** flag on every wall and tunnel leg update straight away. Find the best
 pit with an exact optimiser, turn a shell into a benched design with roads, and take any pit into your mine
