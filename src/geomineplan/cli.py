@@ -25,7 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--port", type=int, default=8570)
     a.add_argument("--no-browser", action="store_true")
     d = sub.add_parser("demo", help="write the synthetic demo project (block model, topography, YAML) to a folder")
-    d.add_argument("folder", nargs="?", default="Input/demo")
+    d.add_argument("folder", nargs="?", default="Input/demo_mine")
+    d.add_argument("--small", action="store_true", help="the small synthetic demo instead of the Demo Mine")
     n = sub.add_parser("new", help="make a project folder from a block-model file and a topography file")
     n.add_argument("folder", help="new project folder, e.g. Input/PIT1")
     n.add_argument("--blocks", required=True, help="block model: CSV (one row per block) or .DAT")
@@ -56,9 +57,9 @@ def main(argv: list[str] | None = None) -> int:
         optimize_main(args.rest)
         return 0
     if args.cmd == "demo":
-        from .newproject import write_demo
+        from .newproject import write_demo, write_demo_mine
 
-        print("wrote", write_demo(args.folder))
+        print("wrote", (write_demo if args.small else write_demo_mine)(args.folder))
         return 0
     if args.cmd == "new":
         from .newproject import create_project
@@ -70,9 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         print("wrote", f, "- open it with: geomineplan app", f)
         return 0
     if args.cmd == "app" and args.project in (None, "demo"):
-        from .newproject import write_demo
+        from .newproject import write_demo_mine
 
-        args.project = str(write_demo(Path(args.projects) / "demo"))
+        args.project = str(write_demo_mine(Path(args.projects) / "demo_mine"))
     proj = _project(args.project)
     if args.cmd == "app":
         from .app import serve

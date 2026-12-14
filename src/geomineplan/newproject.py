@@ -265,6 +265,31 @@ def create_project(folder: str | Path, blocks_file: str | Path, topo_file: str |
     return out
 
 
+DEMO_MINE = Path(__file__).parent / "demo_mine"     # the shared Demo Mine project (MineGeo / GeoMinePlan / GeoOperate)
+
+
+def write_demo_mine(folder: str | Path) -> Path:
+    """Write the Demo Mine project (the synthetic mine shared with MineGeo and GeoOperate: the kriged resource model
+    of a made-up gold-silver lens under the demo hill) to ``folder``; returns its YAML.
+
+    An existing project YAML is kept (it may hold saved designs). Without the packaged Demo Mine files this writes
+    the small synthetic demo instead (:func:`write_demo`).
+    """
+    import shutil
+
+    folder = Path(folder)
+    out = folder / "project_demo_mine.yaml"
+    if out.exists():
+        return out
+    if not (DEMO_MINE / "project_demo_mine.yaml").exists():
+        return write_demo(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in DEMO_MINE.iterdir():
+        if f.is_file() and not (folder / f.name).exists():
+            shutil.copyfile(f, folder / f.name)
+    return out
+
+
 def write_demo(folder: str | Path) -> Path:
     """Write the synthetic demo as a project folder (block model CSV, topography CSV, YAML); returns the YAML.
 

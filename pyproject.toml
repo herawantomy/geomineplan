@@ -54,7 +54,7 @@ geomineplan = "geomineplan.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-geomineplan = ["py.typed", "app/static/*", "app/static/vendor/*"]
+geomineplan = ["py.typed", "app/static/*", "app/static/vendor/*", "demo_mine/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

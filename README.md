@@ -43,15 +43,18 @@ and [SECURITY.md](SECURITY.md).
 pip install git+https://github.com/herawantomy/geomineplan.git    # or the wheel from the Releases page
 # from a clone: pip install -e .
 geomineplan --version
-geomineplan app            # opens the demo in the browser (http://127.0.0.1:8570); writes it to Input/demo first
-geomineplan check          # demo in the terminal + report files in Output/
+geomineplan app            # opens the Demo Mine in the browser (http://127.0.0.1:8570); writes it to Input/demo_mine first
+geomineplan check          # small synthetic demo in the terminal + report files in Output/
 geomineplan stopes         # stopes and development below the demo pit + report files in Output/
-geomineplan demo Input/demo                       # only write the demo project (block model, topography, YAML)
+geomineplan demo Input/demo_mine                  # only write the Demo Mine project (--small: the small synthetic demo)
 geomineplan app Input/PIT1/project_PIT1.yaml --output Output/PIT1
 ```
 
-The demo is made up: a hill with a gold lens dipping 60 degrees east (`geomineplan/synthetic.py`). No real
-deposit, company or site data is in this repository.
+The demo in the app is the **Demo Mine** ([examples/demo_mine](examples/demo_mine/README.md)): one synthetic
+gold-silver mine shared with MineGeo (drilling, resource and grade-control models, production, reconciliation) and
+GeoOperate (haulage), here as a GeoMinePlan project on its kriged resource model. The small synthetic demo used by the
+tests and `check` / `stopes` is a hill with a gold lens dipping 60 degrees east (`geomineplan/synthetic.py`). Both are
+made up: no real deposit, company or site data is in this repository.
 
 ### Your own block model and topography
 

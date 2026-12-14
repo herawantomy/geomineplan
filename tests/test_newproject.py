@@ -105,3 +105,15 @@ def test_replace_block_model_and_topography_keeps_the_project(tmp_path):
     pd.DataFrame({"x": gx.ravel(), "y": gy.ravel(), "z": t.z.ravel() - 2}).to_csv(tmp_path / "t2.csv", index=False)
     replace_inputs(pf, None, tmp_path / "t2.csv")
     assert np.nanmax(load_project(pf).topo.z) == pytest.approx(np.nanmax(t.z) - 2)
+
+
+def test_demo_mine_project_loads(tmp_path):
+    from geomineplan.newproject import write_demo_mine
+
+    f = write_demo_mine(tmp_path / "demo_mine")
+    p = load_project(f)
+    assert f.name == "project_demo_mine.yaml" and len(p.blocks) > 100_000
+    assert {"au", "ag", "density", "domain"} <= set(p.blocks.columns)
+    s = evaluate(p.design, p.topo, p.blocks, p.config).summary
+    assert s["ore_t"] > 0
+    assert write_demo_mine(tmp_path / "demo_mine") == f               # kept, not rewritten

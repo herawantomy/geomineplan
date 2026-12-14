@@ -5,6 +5,9 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 
 ## Unreleased
 
+- The app's demo is the **Demo Mine** (`write_demo_mine`, packaged in `geomineplan/demo_mine`), shared with MineGeo
+  and GeoOperate; `geomineplan demo --small` writes the small synthetic demo as before.
+
 ## 0.9.0 - 2026-12-10
 
 Waste dumps and stockpiles, several pits in one project, and a new look (grouped panel, dark mode).

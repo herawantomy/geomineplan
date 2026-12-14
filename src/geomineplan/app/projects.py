@@ -14,7 +14,7 @@ from ..newproject import (
     inspect_blocks,
     list_projects,
     safe_name,
-    write_demo,
+    write_demo_mine,
 )
 from ..project import load_project
 
@@ -38,7 +38,7 @@ class ProjectsMixin:
 
     def open_payload(self, body: dict[str, Any]) -> dict[str, Any]:
         if body.get("demo"):
-            f = write_demo(self.root / "demo")
+            f = write_demo_mine(self.root / "demo_mine")
         else:
             f = (self.root / str(body.get("file", ""))).resolve()
             if self.root.resolve() not in f.parents or not f.is_file():
