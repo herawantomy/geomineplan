@@ -270,6 +270,54 @@ def read_grid_csv(path: str | Path) -> Grid:
     return Grid(x0, y0, cell, z)
 
 
+def read_asc(path: str | Path) -> Grid:
+    """Read an ESRI ASCII grid (``.asc``: ncols, nrows, xllcorner or xllcenter, ..., cellsize, NODATA_value).
+
+    The first data row is the northern edge. Corner coordinates are moved to cell centres; no-data cells become NaN.
+
+    Raises:
+        ValueError: not an ESRI ASCII grid, cells that are not square, or the wrong number of values.
+    """
+    name = Path(path).name
+    text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
+    head: dict[str, float] = {}
+    pos = 0
+    while pos < len(text):
+        end = text.find("\n", pos)
+        end = len(text) if end < 0 else end
+        parts = text[pos:end].split()
+        if parts:
+            if not parts[0][0].isalpha() or parts[0].lower() == "nan":
+                break
+            try:
+                head[parts[0].lower()] = float(parts[1])
+            except (IndexError, ValueError):
+                raise ValueError(f"{name}: not an ESRI ASCII grid (header line {text[pos:end][:60]!r})") from None
+        pos = end + 1
+    if "cellsize" not in head and "dx" in head and "dy" in head:
+        if abs(head["dx"] - head["dy"]) > 1e-6 * abs(head["dx"]):
+            raise ValueError(f"{name}: the cells are not square (dx {head['dx']:g}, dy {head['dy']:g})")
+        head["cellsize"] = head["dx"]
+    missing = [k for k in ("ncols", "nrows", "cellsize") if k not in head]
+    missing += [f"{a}llcorner" for a in "xy" if f"{a}llcorner" not in head and f"{a}llcenter" not in head]
+    if missing:
+        raise ValueError(f"{name}: not an ESRI ASCII grid (no {', '.join(missing)} in the header)")
+    nx, ny, cell = int(head["ncols"]), int(head["nrows"]), head["cellsize"]
+    if nx < 2 or ny < 2 or not cell > 0:
+        raise ValueError(f"{name}: needs at least 2 x 2 cells and a cell size above 0")
+    try:
+        z = np.array(text[pos:].split(), dtype=float)
+    except ValueError as e:
+        raise ValueError(f"{name}: a grid value is not a number ({e})") from None
+    if z.size != nx * ny:
+        raise ValueError(f"{name}: {z.size:,} values, but the header says {ny:,} rows x {nx:,} columns = {nx * ny:,}")
+    z[z == head.get("nodata_value", -9999.0)] = np.nan
+    if np.isnan(z).all():
+        raise ValueError(f"{name}: every cell is no-data")
+    x0, y0 = (head[f"{a}llcenter"] if f"{a}llcenter" in head else head[f"{a}llcorner"] + cell / 2 for a in "xy")
+    return Grid(float(x0), float(y0), float(cell), z.reshape(ny, nx)[::-1].copy())
+
+
 # ---------------------------------------------------------------------------------------- tridb writer
 
 _TRIDB_SCHEMA = [

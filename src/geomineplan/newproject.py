@@ -26,7 +26,7 @@ from .design import PitDesign
 from .grid import Grid
 
 BLOCK_SUFFIXES = (".csv", ".dat")
-TOPO_SUFFIXES = (".csv", ".tridb")
+TOPO_SUFFIXES = (".csv", ".asc", ".dxf", ".tridb")
 STANDARD = ("x", "y", "z", "dx", "dy", "dz", "density", "domain")
 _GUESS = {
     "x": ("x", "east", "easting", "xc", "xcentre", "xcenter", "x_centre", "mid_x", "xmid"),
@@ -193,8 +193,8 @@ def create_project(folder: str | Path, blocks_file: str | Path, topo_file: str |
     Args:
         folder: new project folder (created).
         blocks_file: block model, CSV (one row per block) or .DAT.
-        topo_file: topography, CSV of grid points (x, y, z) or a .tridb wireframe; ``None`` builds the ground from
-            the top of the block model (full models only).
+        topo_file: topography: CSV of grid points (x, y, z), ESRI ASCII grid (.asc), DXF (triangles or contours) or
+            a .tridb wireframe; ``None`` builds the ground from the top of the block model (full models only).
         grade: block-model column with the paid grade.
         unit: ``"g/t"`` (price per troy ounce) or ``"%"`` (price per tonne of metal).
         price, recovery: of the paid element.
@@ -377,7 +377,7 @@ def replace_inputs(project_file: str | Path, blocks_file: str | Path | None = No
     Args:
         project_file: the project YAML.
         blocks_file: new block model (CSV or .DAT), or ``None`` to keep the current one.
-        topo_file: new topography (grid CSV or .tridb), or ``None`` to keep the current one.
+        topo_file: new topography (grid CSV, .asc, .dxf or .tridb), or ``None`` to keep the current one.
         columns: ``{standard name: your column}`` for the new block model (see :func:`project_needs`).
         block_size: ``[dx, dy, dz]`` when the new model has no size columns.
         density: one density when the new model has no density column.

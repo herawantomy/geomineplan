@@ -7,7 +7,7 @@ Accepted files:
   from the string points and clipped to the largest closed string (the pit crest).
 * **.tridb** wireframe: all triangulations, or one by name; overlaps keep the lowest elevation (the pit floor
   of a closed shell solid).
-* **CSV** of x, y, z grid points, as for the topography.
+* **CSV** of x, y, z grid points, or an ESRI ASCII grid (**.asc**), as for the topography.
 
 The pit surface is never above the ground: where it is higher, or where the file has no data, the
 topography is kept.
@@ -18,11 +18,13 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from .grid import Grid
-from .io import Mesh, mesh_to_grid, read_grid_csv, read_tridb
+from .io import Mesh, mesh_to_grid, read_asc, read_grid_csv, read_tridb
 
-SURFACE_SUFFIXES = (".dxf", ".tridb", ".csv")
+SURFACE_SUFFIXES = (".dxf", ".tridb", ".csv", ".asc")
+MAX_TOPO_CELLS = 1_000_000        # a topography without a set cell size is made coarser above this
 
 
 def _dxf_pairs(path: Path) -> list[tuple[int, str]]:
@@ -106,6 +108,7 @@ def read_dxf(path: str | Path) -> tuple[Mesh | None, list[np.ndarray]]:
             strings.append(np.array([[_num(g, 10), _num(g, 20), _num(g, 30)], [_num(g, 11), _num(g, 21), _num(g, 31)]]))
         elif kind == "POLYLINE":
             flag = int(_num(g, 70))
+            elev = 0.0 if flag & (8 | 16 | 64) else _num(g, 30)      # a 2D polyline has its elevation here
             pv: list[tuple[float, float, float]] = []
             faces: list[list[int]] = []
             i += 1
@@ -116,7 +119,7 @@ def read_dxf(path: str | Path) -> tuple[Mesh | None, list[np.ndarray]]:
                     idx = [abs(int(_num(vg, c))) for c in (71, 72, 73, 74)]
                     faces.append([k for k in idx if k > 0])
                 else:
-                    pv.append((_num(vg, 10), _num(vg, 20), _num(vg, 30)))
+                    pv.append((_num(vg, 10), _num(vg, 20), _num(vg, 30) or elev))
                 i += 1
             if flag & 64:
                 for f in faces:
@@ -159,13 +162,75 @@ def _strings_surface(strings: list[np.ndarray], topo: Grid) -> Grid:
     return g
 
 
+def _densify(s: np.ndarray, step: float) -> np.ndarray:
+    """String points with extra ones so that no gap is longer than ``step`` (long contour segments hold)."""
+    n = np.maximum(np.ceil(np.hypot(*np.diff(s[:, :2], axis=0).T) / step).astype(int), 1)
+    k = np.repeat(np.arange(len(n)), n)
+    f = (np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)) / n[k]
+    return np.vstack([s[k] + (s[k + 1] - s[k]) * f[:, None], s[-1:]])
+
+
+def _topo_cell(dx: float, dy: float, start: float) -> float:
+    """``start``, or the smallest multiple of it that keeps the grid within ``MAX_TOPO_CELLS``."""
+    k = 1
+    while (dx / (start * k) + 1) * (dy / (start * k) + 1) > MAX_TOPO_CELLS:
+        k += 1
+    return start * k
+
+
+def topography_from_dxf(path: str | Path, cell: float | None = None) -> Grid:
+    """Ground surface from a DXF: its triangles, or its contour / survey strings triangulated.
+
+    Strings at elevation 0 are left out when all the others are far from 0 (map frames, title blocks).
+
+    Args:
+        path: ASCII DXF.
+        cell: grid cell (m); ``None`` = 5 m, coarser when the area would need more than ``MAX_TOPO_CELLS`` cells.
+
+    Raises:
+        ValueError: nothing usable in the file, or strings without elevations.
+    """
+    mesh, strings = read_dxf(path)
+    if mesh is not None:
+        v = mesh.vertices
+        size = np.ptp(v[:, :2], axis=0)
+        return mesh_to_grid(mesh, cell or _topo_cell(*size, 5.0), mode="max")
+    if not strings:
+        raise ValueError("the DXF has no 3DFACE, polyface mesh or polyline")
+    up = [s for s in strings if np.any(s[:, 2] != 0)]
+    if up and min(float(np.abs(s[:, 2]).min()) for s in up) > 50:
+        strings = up
+    pts = np.vstack(strings)
+    if np.ptp(pts[:, 2]) < 1e-6:
+        raise ValueError("the DXF strings are all at one elevation: export the contours with their elevations (3D)")
+    step = cell or _topo_cell(*np.ptp(pts[:, :2], axis=0), 5.0)
+    pts = np.vstack([_densify(s, step) for s in strings])
+    _, keep = np.unique(np.round(pts[:, :2], 3), axis=0, return_index=True)
+    return Grid.from_points(pd.DataFrame(pts[keep], columns=["x", "y", "z"]), step)
+
+
+def topography_from_asc(path: str | Path, cell: float | None = None) -> Grid:
+    """Ground surface from an ESRI ASCII grid, keeping every n-th point when a coarser grid is wanted.
+
+    Args:
+        path: ``.asc`` file.
+        cell: wanted cell (m), rounded to a multiple of the file's own (never finer); ``None`` = the file's own,
+            coarser when the file has more than ``MAX_TOPO_CELLS`` cells.
+    """
+    g = read_asc(path)
+    ny, nx = g.shape
+    want = cell or _topo_cell((nx - 1) * g.cell, (ny - 1) * g.cell, g.cell)
+    k = max(int(round(want / g.cell)), 1)
+    return g if k == 1 else Grid(g.x0, g.y0, g.cell * k, g.z[::k, ::k].copy())
+
+
 def _bounds(topo: Grid) -> tuple[float, float, float, float]:
     ny, nx = topo.shape
     return (topo.x0, topo.y0, topo.x0 + (nx - 1) * topo.cell, topo.y0 + (ny - 1) * topo.cell)
 
 
 def surface_from_file(path: str | Path, topo: Grid, name: str | None = None) -> tuple[Grid, dict[str, Any]]:
-    """Pit surface from a DXF, .tridb or grid CSV, on the topography grid and never above the ground.
+    """Pit surface from a DXF, .tridb, grid CSV or .asc, on the topography grid and never above the ground.
 
     Args:
         path: the file.
@@ -199,8 +264,8 @@ def surface_from_file(path: str | Path, topo: Grid, name: str | None = None) -> 
             off += len(m.vertices)
         g = mesh_to_grid(Mesh(np.vstack(v), np.vstack(t), path.stem), topo.cell, _bounds(topo), mode="min")
         info.update(source="tridb", triangulations=list(meshes), triangles=int(sum(len(x) for x in t)))
-    elif suffix == ".csv":
-        src = read_grid_csv(path)
+    elif suffix in (".csv", ".asc"):
+        src = read_grid_csv(path) if suffix == ".csv" else read_asc(path)
         di, dj = (src.x0 - topo.x0) / topo.cell, (src.y0 - topo.y0) / topo.cell
         if abs(src.cell - topo.cell) < 1e-6 and abs(di - round(di)) < 1e-3 and abs(dj - round(dj)) < 1e-3:
             z = np.full(topo.shape, np.nan)                     # same cells: copy, no interpolation at the edge
@@ -214,7 +279,7 @@ def surface_from_file(path: str | Path, topo: Grid, name: str | None = None) -> 
         else:
             gx, gy = topo.mesh()
             g = topo.like(src.sample(gx.ravel(), gy.ravel()).reshape(gx.shape))
-        info.update(source="grid CSV")
+        info.update(source="grid CSV" if suffix == ".csv" else "ASCII grid")
     else:
         raise ValueError(f"use a {' / '.join(SURFACE_SUFFIXES)} file")
     if g.z.shape != topo.shape:                                   # rounding in the cell count

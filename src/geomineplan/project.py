@@ -2,7 +2,7 @@
 
 ```yaml
 inputs:
-  topography: topography.csv        # x, y, z grid points (or .tridb with topography_name)
+  topography: topography.csv        # x, y, z grid points, .asc, .dxf (or .tridb with topography_name)
   topography_optimise: topo_5m.csv  # optional coarser grid over the whole model for the pit optimiser
   blocks: block_model.csv           # or a Micromine .DAT
   columns: {au: AU_FIN}             # optional renames {standard: yours}
@@ -85,6 +85,11 @@ def _read_topography(path: Path, inputs: dict[str, Any]) -> Grid:
         meshes = read_tridb(path, [name] if name else None)
         mesh = next(iter(meshes.values()))
         return mesh_to_grid(mesh, float(inputs.get("cell", 5.0)), mode="max")
+    if path.suffix.lower() in (".asc", ".dxf"):
+        from .importsurface import topography_from_asc, topography_from_dxf
+
+        cell = float(inputs["cell"]) if inputs.get("cell") else None
+        return (topography_from_asc if path.suffix.lower() == ".asc" else topography_from_dxf)(path, cell)
     return read_grid_csv(path)
 
 

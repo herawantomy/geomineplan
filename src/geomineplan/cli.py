@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     n = sub.add_parser("new", help="make a project folder from a block-model file and a topography file")
     n.add_argument("folder", help="new project folder, e.g. Input/PIT1")
     n.add_argument("--blocks", required=True, help="block model: CSV (one row per block) or .DAT")
-    n.add_argument("--topo", help="topography: CSV of x, y, z grid points or .tridb (default: top of the block model)")
+    n.add_argument("--topo", help="topography: CSV of x, y, z grid points, .asc, .dxf or .tridb (default: top of the block model)")
     n.add_argument("--grade", required=True, help="grade column, e.g. AU")
     n.add_argument("--unit", default="g/t", choices=["g/t", "%"])
     n.add_argument("--price", type=float, default=2300.0, help="per troy ounce (g/t) or per tonne of metal (%%)")

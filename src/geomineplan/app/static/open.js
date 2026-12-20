@@ -44,11 +44,11 @@ async function openDialog() {
     <h3>Projects</h3><div class="plist" id="o_list"><span class="hint">loading...</span></div>
     <h3>New project from your files</h3>
     <div class="hint">Block model: CSV with one row per block (centre, size, grade, density) or a .DAT file.
-      Topography: CSV of x, y, z grid points or a .tridb wireframe; without one the ground is the top of the block model
+      Topography: CSV of x, y, z grid points, ASCII grid (.asc), DXF (triangles or contours) or a .tridb wireframe; without one the ground is the top of the block model
       (full models only). Files are copied into the projects folder; nothing else on your computer changes.</div>
     <div class="f"><label>Block model</label><input type="file" id="o_bm" accept=".csv,.dat"></div>
     <div class="hint" id="o_bminfo"></div>
-    <div class="f"><label>Topography (optional)</label><input type="file" id="o_topo" accept=".csv,.tridb"></div>
+    <div class="f"><label>Topography (optional)</label><input type="file" id="o_topo" accept=".csv,.asc,.dxf,.tridb"></div>
     <div class="hint" id="o_topoinfo"></div>
     <div id="o_map" style="display:none">
       <div class="f"><label>Grade column</label><select id="o_grade"></select></div>
@@ -163,7 +163,7 @@ export async function addReplacePanel() {
     <div class="f"><label>New block model</label><input type="file" id="r_bm" accept=".csv,.dat"></div>
     <div class="hint" id="r_bminfo"></div>
     <div class="cols" id="r_cols"></div>
-    <div class="f"><label>New topography</label><input type="file" id="r_topo" accept=".csv,.tridb"></div>
+    <div class="f"><label>New topography</label><input type="file" id="r_topo" accept=".csv,.asc,.dxf,.tridb"></div>
     <div class="hint" id="r_topoinfo"></div>
     <div class="btns"><button class="primary" id="r_go" disabled>Replace and reload</button></div>
     <div class="hint" id="r_msg"></div>`;

@@ -24,7 +24,7 @@ planning package as a `.tridb`, DXF or OBJ wireframe.
 - **Checked against a real study:** on a gold feasibility study the shells reproduced the study's profit curve
   within 2 %, and the design built from a shell matched the study's design pit within 3 % in ore, grade and waste
   (the study's data is private and not in this repository).
-- **Your data, offline:** open your own block model (CSV or `.DAT`) and topography (CSV or `.tridb`) in the
+- **Your data, offline:** open your own block model (CSV or `.DAT`) and topography (CSV, `.asc`, DXF or `.tridb`) in the
   browser; the app runs on `127.0.0.1` with a bundled three.js and no internet calls.
 
 - **Is it safe?** Every wall is checked against its geotechnical domain: batter (face) angle, inter-ramp angle,
@@ -63,7 +63,7 @@ In the app press **Open** (top bar, both pages):
 1. **Projects** lists every project in the projects folder (`Input/` by default, `--projects` to change) and
    the demo; click one to open it.
 2. **New project from your files**: choose the block model (CSV, one row per block, or a `.DAT` file) and,
-   optionally, the topography (CSV of `x, y, z` grid points, or a `.tridb` surface; the field is there from the
+   optionally, the topography (see [Topography files](#topography-files); the field is there from the
    start, so either file can be chosen first). The app reads the columns
    and guesses which is which (`EAST/NORTH/RL`, `SG` for density, grade columns such as `AU`, `CU_PCT`); check
    them, pick the grade column, unit (g/t or %), price and recovery, and whether the model holds every block or
@@ -88,6 +88,19 @@ the command line:
 ```bash
 geomineplan new Input/PIT1 --blocks bm.csv --topo topo.csv --grade AU --unit g/t --price 2300     --column x=EAST --column y=NORTH --column z=RL --column density=SG --block-size 10 10 5
 ```
+
+#### Topography files
+
+| File | What is read |
+|---|---|
+| `.csv` | `x, y, z` grid points on a regular spacing |
+| `.asc` | ESRI ASCII grid, square cells, lower-left corner or cell centre, no-data cells left empty |
+| `.dxf` (ASCII) | 3DFACE triangles or a polyface mesh; otherwise the contour or survey strings, triangulated. The strings must carry their elevations; strings at elevation 0 (frames, title blocks) are left out when the others are far from 0 |
+| `.tridb` | a surface wireframe |
+
+`cell:` under `inputs:` sets the grid size in metres. Without it a DXF or `.tridb` is gridded at 5 m and an `.asc`
+keeps its own cells; an `.asc` or DXF that would need more than 1 million cells is made coarser (an `.asc` keeps every
+n-th point). An `.asc` is never made finer than the file.
 
 In the app:
 
@@ -128,7 +141,7 @@ src/geomineplan/   the package
 ```yaml
 name: Pit 1
 inputs:
-  topography: topography.csv     # x, y, z grid points, or a .tridb surface (topography_name, cell)
+  topography: topography.csv     # x, y, z grid points, .asc, .dxf (cell) or .tridb (topography_name, cell)
   blocks: block_model.csv        # x, y, z, dx, dy, dz, density, grades; or a Micromine .DAT
   columns: {au: AU_FIN}          # optional renames {standard: yours}
   block_size: [10, 10, 5]        # optional, when the model has no dx, dy, dz columns
@@ -279,7 +292,7 @@ its ore, grade, waste, strip ratio and EBITDA (or margin) at the prices and cost
   crest and toe strings as 3D polylines, or LWPOLYLINE contours at their elevation) is triangulated from the
   string points and clipped to the largest closed string, the pit crest;
 - **.tridb** wireframe: every triangulation in the file (the lowest one where they overlap);
-- **CSV** of `x, y, z` grid points.
+- **CSV** of `x, y, z` grid points, or an ESRI ASCII grid (**.asc**).
 
 The file must be in the project coordinates. The pit is never above the ground: where the file is higher, or has
 no data, the topography is kept. **Hide pit** / **Remove** clear it; the dragged design is not changed.

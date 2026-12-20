@@ -7,6 +7,11 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 
 - The app's demo is the **Demo Mine** (`write_demo_mine`, packaged in `geomineplan/demo_mine`), shared with MineGeo
   and GeoOperate; `geomineplan demo --small` writes the small synthetic demo as before.
+- **Topography from `.asc` and DXF**: an ESRI ASCII grid, or a DXF with triangles or contour strings, can be used as
+  the topography (new project, replace, command line, project file). Files above 1 million cells are made coarser;
+  `cell:` under `inputs:` sets the size. **Existing pit** takes `.asc` too. New `io.read_asc`,
+  `importsurface.topography_from_asc` and `importsurface.topography_from_dxf`.
+- DXF: old-style 2D polylines now keep the elevation stored on the polyline (they were read at 0).
 
 ## 0.9.0 - 2026-12-10
 
