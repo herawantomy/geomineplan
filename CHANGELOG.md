@@ -5,12 +5,22 @@ the project file or the Python API, and each entry lists **Upgrade notes** when 
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-23
+
+Topography from `.asc` and DXF files, the full app in the browser (also on phones), and a legend that can be minimised.
+
 - The app's demo is the **Demo Mine** (`write_demo_mine`, packaged in `geomineplan/demo_mine`), shared with MineGeo
   and GeoOperate; `geomineplan demo --small` writes the small synthetic demo as before.
 - **Topography from `.asc` and DXF**: an ESRI ASCII grid, or a DXF with triangles or contour strings, can be used as
   the topography (new project, replace, command line, project file). Files above 1 million cells are made coarser;
   `cell:` under `inputs:` sets the size. **Existing pit** takes `.asc` too. New `io.read_asc`,
   `importsurface.topography_from_asc` and `importsurface.topography_from_dxf`.
+- **The full app in the browser**: https://herawantomy.github.io/geomineplan/app/ runs the package's own Python
+  (Pyodide) on the device, with every tool (pits, stopes, dumps, optimiser, saves, exports); about 38 MB on the
+  first visit. The site also has a phone-friendly atlas of the Demo Mine and a dark mode.
+- Without numba (for example in the browser) the pit optimiser uses the scipy max-flow instead.
+- The block-model legend can be minimised: tap its title (or the −/+ button). The browser remembers the choice;
+  on a phone the legend starts minimised.
 - DXF: old-style 2D polylines now keep the elevation stored on the polyline (they were read at 0).
 
 ## 0.9.0 - 2026-12-10

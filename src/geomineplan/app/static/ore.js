@@ -32,7 +32,15 @@ const CSS = `
 .oleg .note { color:#5b7085; font-size:11px; margin-top:3px; }
 .oleg .cl { display:grid; grid-template-columns:18px 1fr auto; gap:4px; align-items:center; line-height:17px; }
 .oleg .cl .n { color:#5b7085; font-size:11px; text-align:right; padding-left:8px; }
-.oleg .sw { border:1px solid rgba(0,0,0,.15); }`;
+.oleg .sw { border:1px solid rgba(0,0,0,.15); }
+.oleg > b:first-child { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
+.oleg .olmin { margin-left:auto; border:0; background:none; font:16px/1 system-ui, sans-serif; color:inherit; cursor:pointer;
+  padding:2px 4px; min-width:24px; min-height:24px; }
+.oleg.min > :not(b:first-child) { display:none; }
+.oleg.min > b:first-child { margin-bottom:0; }`;
+// minimised legend: remembered in the browser; phones start minimised
+const MIN_KEY = "geomineplan_legend_min";
+const legendMin = () => { const v = localStorage.getItem(MIN_KEY); return v === null ? matchMedia("(max-width: 700px)").matches : v === "1"; };
 
 export function createOreLayer(scene, ore, zRef, colourOf, { visible = true, opacity = 0.8 } = {}) {
   const n = ore.x.length;
@@ -50,6 +58,12 @@ export function createOreLayer(scene, ore, zRef, colourOf, { visible = true, opa
     const st = document.createElement("style"); st.id = "oleg-css"; st.textContent = CSS; document.head.appendChild(st);
   }
   const leg = document.createElement("div"); leg.className = "oleg"; document.body.appendChild(leg);
+  leg.addEventListener("click", (e) => {   // the title bar (or its button) minimises / opens the legend
+    if (!e.target.closest(".oleg > b:first-child")) return;
+    const min = !leg.classList.contains("min");
+    localStorage.setItem(MIN_KEY, min ? "1" : "0");
+    legend();
+  });
 
   function colour(k) {
     if (by === "orewaste") return rgb(isOre(k) ? ORE : WASTE);
@@ -82,6 +96,9 @@ export function createOreLayer(scene, ore, zRef, colourOf, { visible = true, opa
         + `<div class="ticks">${ticks.map((t) => `<span>${t}</span>`).join("")}</div></div>`
         + `<div class="note">${what}${gmin > 0 ? `, grade &ge; ${gmin}` : ""}</div>`;
     }
+    const min = legendMin(), t = leg.querySelector("b");
+    leg.classList.toggle("min", min);
+    if (t) t.insertAdjacentHTML("beforeend", `<button class="olmin" type="button" title="${min ? "Show the legend" : "Minimise the legend"}" aria-label="${min ? "Show the legend" : "Minimise the legend"}">${min ? "+" : "&minus;"}</button>`);
     leg.style.display = shown ? "" : "none";
   }
 
