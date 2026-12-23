@@ -37,6 +37,13 @@ planning package as a `.tridb`, DXF or OBJ wireframe.
 Maintainer: Tomy Hidayat Herawan. MIT licence. See [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md)
 and [SECURITY.md](SECURITY.md).
 
+## Interactive site
+
+Try it on any phone or computer without installing anything: **https://herawantomy.github.io/geomineplan/** - a
+static tour on the synthetic Demo Mine (block model, pit optimiser shells, shell to benched design, wall safety flags,
+underground stopes with Mathews stability, tonnes and EBITDA) in 3D. Every number on it comes from real package runs
+made by `python tools/build_site.py`, which writes the page to `site/`.
+
 ## Install and run
 
 ```bash
