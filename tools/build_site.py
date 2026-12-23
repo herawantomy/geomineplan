@@ -8,7 +8,12 @@ switches between these precomputed cases.
 Usage (from the repository root)::
 
     python tools/build_site.py            # writes site/
+    python tools/build_site.py --app-only # refreshes site/app/ only
     python -m http.server 8782 --directory site --bind 127.0.0.1
+
+The full app also goes on the site (``site/app/``): the package's own pages, with its ``/api/...`` calls answered
+by the package's Python running in the browser (Pyodide in a Web Worker, self-hosted from ``site/app/pyodide/``;
+the runtime is fetched once into ``tools/_pyodide_cache/`` by ``tools/fetch_pyodide.py``).
 
 No private data is read: only ``src/geomineplan/demo_mine`` (synthetic).
 """
@@ -19,6 +24,7 @@ import dataclasses
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -41,7 +47,92 @@ from geomineplan.stope import evaluate_stopes, seed_stopes, surface_above  # noq
 
 SITE = ROOT / "site"
 STATIC = ROOT / "src" / "geomineplan" / "app" / "static"
-SRC_WEB = Path(__file__).resolve().parent / "site_src"   # index.html, atlas.js, atlas.css
+SRC_WEB = Path(__file__).resolve().parent / "site_src"   # index.html, atlas.js, atlas.css, app/ (browser glue)
+BRIDGE_TAG = '<script src="./gmp-bridge.js"></script>'
+
+
+def demo_opt_cache(path: Path) -> float:
+    """Solve the Demo Mine shells once with the app's default optimiser settings and store the masks, so the
+    browser (no numba, slower phones) shows them at once; any other settings or costs are solved in the browser."""
+    import importlib.util
+
+    from geomineplan.app.server import EDITABLE, AppState
+    from geomineplan.optimize import ground_topography
+
+    spec = importlib.util.spec_from_file_location("gmp_web_build", SRC_WEB / "app" / "gmp_web.py")
+    gw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gw)
+    tmp = Path(tempfile.mkdtemp(prefix="gmp_opt_"))
+    f = write_demo_mine(tmp / "demo_mine")
+    state = AppState(load_project(f), tmp / "out", f, tmp)
+    p = state.project
+    st = settings_from_dict(state.opt_settings_payload()["settings"], p.config, float(p.design.bench_height))
+    cfg = state.config_with(state.plan_now(EDITABLE))           # what the page sends with "Run"
+    topo, _ = ground_topography(p, st["ground"])
+    rfs = revenue_factors(st["rf"])
+    it = st["max_iterations"] if st["cap_iterations"] else None
+    key = gw.opt_key(p.blocks, topo, cfg, rfs, tuple(st["cell"]), st["slope"], st["max_levels"], it)
+    t0 = time.time()
+    _, _, m = nested_pits(p.blocks, topo, cfg, rfs, tuple(st["cell"]), st["slope"], st["max_levels"],
+                          max_iterations=it, surface_topo=p.topo)
+    np.savez_compressed(path, key=np.array(key), size=np.array(m.size), rfs=np.array(rfs, float),
+                        **{f"m{k}": np.packbits(m.masks[rf]) for k, rf in enumerate(rfs)})
+    shutil.rmtree(tmp, ignore_errors=True)
+    return time.time() - t0
+
+
+def build_app() -> dict:
+    """``site/app/``: the app's static pages + the browser glue + Pyodide + the geomineplan wheel built from src."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import fetch_pyodide as fp
+
+    cache = fp.CACHE
+    if not (cache / "manifest.json").is_file():
+        fp.main()
+    man = json.loads((cache / "manifest.json").read_text(encoding="utf-8"))
+    app = SITE / "app"
+    shutil.rmtree(app, ignore_errors=True)
+    shutil.copytree(STATIC, app, ignore=shutil.ignore_patterns("__pycache__"))
+    for f in ("index.html", "stope.html"):          # the bridge runs before the app's own modules
+        html = (app / f).read_text(encoding="utf-8")
+        assert BRIDGE_TAG not in html
+        html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
+                            '<meta name="viewport" content="width=device-width, initial-scale=1">\n' + BRIDGE_TAG, 1)
+        assert BRIDGE_TAG in html, f"no viewport tag in {f}"
+        (app / f).write_text(html, encoding="utf-8")
+    for f in ("gmp-bridge.js", "gmp-worker.js", "gmp_web.py"):
+        shutil.copyfile(SRC_WEB / "app" / f, app / f)
+    secs = demo_opt_cache(app / "demo_opt.npz")
+    print(f"app: Demo Mine shells pre-solved in {secs:.0f} s ({(app / 'demo_opt.npz').stat().st_size / 1e3:.0f} kB)")
+    pyo = app / "pyodide"
+    pyo.mkdir()
+    for f in man["core"] + man["packages"] + man["pypi"]:
+        shutil.copyfile(cache / f, pyo / f)
+    whl_dir = Path(tempfile.mkdtemp(prefix="gmp_whl_"))
+    subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "-q", "-w",
+                    str(whl_dir), str(ROOT)], check=True)
+    whl = next(whl_dir.glob("geomineplan-*.whl"))
+    shutil.copyfile(whl, pyo / whl.name)
+    shutil.rmtree(whl_dir, ignore_errors=True)
+    shutil.rmtree(ROOT / "build", ignore_errors=True)
+    lock = json.loads((cache / "pyodide-lock.json").read_text(encoding="utf-8"))["packages"]
+    by_file = {v["file_name"]: k for k, v in lock.items()}
+    mb = lambda f: round((pyo / f).stat().st_size / 1e6, 2)  # noqa: E731
+    sizes = {by_file[f]: mb(f) for f in man["packages"]}
+    load = [by_file[f] for f in man["packages"]]
+    for f in [*man["pypi"], whl.name]:
+        sizes[f.split("-")[0]] = mb(f)
+        load.append(f)
+    core = round(sum(mb(f) for f in man["core"]), 2)
+    site_man = {"pyodide": man["version"], "core_mb": core, "total_mb": round(core + sum(sizes.values()), 1),
+                "load": load, "sizes": sizes, "wheel": whl.name}
+    (pyo / "site-manifest.json").write_text(json.dumps(site_man, indent=1), encoding="utf-8")
+    (pyo / "NOTICE.txt").write_text(
+        f"Pyodide {man['version']} (https://pyodide.org, Mozilla Public License 2.0) and the wheels of numpy, pandas,"
+        " scipy, shapely, pyyaml, python-dateutil, pytz, six, openpyxl and et-xmlfile, each under its own licence"
+        " (see the wheel's metadata). Unchanged copies, served from this folder so the app needs no CDN.\n",
+        encoding="utf-8")
+    return site_man
 
 
 def rnd(v, nd=3):
@@ -327,6 +418,7 @@ def main() -> None:
             (SITE / f).unlink(missing_ok=True)
         shutil.rmtree(SITE / "data", ignore_errors=True)
         shutil.rmtree(SITE / "vendor", ignore_errors=True)
+        shutil.rmtree(SITE / "app", ignore_errors=True)
     (SITE / "data").mkdir(parents=True, exist_ok=True)
     (SITE / "vendor").mkdir(exist_ok=True)
     binf.write(SITE / "data" / "grids.bin")
@@ -340,9 +432,14 @@ def main() -> None:
         (SITE / f).write_text(text, encoding="utf-8")
     (SITE / ".nojekyll").write_text("", encoding="utf-8")
     shutil.rmtree(tmp, ignore_errors=True)
+    am = build_app()
+    print(f"app: Pyodide {am['pyodide']}, {am['total_mb']} MB to load ({am['wheel']})")
     total = sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file())
     print(f"wrote {SITE} ({total / 1e6:.2f} MB) in {time.time() - t_start:.0f} s")
 
 
 if __name__ == "__main__":
-    main()
+    if "--app-only" in sys.argv:   # refresh site/app/ only (the atlas data stays)
+        print(build_app())
+    else:
+        main()

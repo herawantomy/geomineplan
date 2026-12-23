@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GeoMinePlan atlas - interactive open-pit and underground mine design</title>
 <meta name="description" content="Interactive tour of GeoMinePlan, a Python package for open-pit and underground mine design in 3D, on a synthetic demo mine.">
+<script>document.documentElement.dataset.theme = localStorage.getItem("geomineplan_theme") || "dark";</script>
+<meta name="color-scheme" content="dark light">
 <link rel="stylesheet" href="./atlas.css">
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
@@ -14,6 +16,10 @@
 <header class="top">
   <div class="title-row">
     <h1>GeoMinePlan <span class="ver">v{{VERSION}}</span></h1>
+    <div class="head-btns">
+      <a class="btn-app" href="./app/" title="The real GeoMinePlan app, running in this browser (about 40 MB on first visit)">Open the full app &rarr;</a>
+      <button class="theme-btn" id="themeBtn" type="button"></button>
+    </div>
     <nav class="links" aria-label="Project links">
       <a href="https://github.com/herawantomy/geomineplan">GitHub</a>
       <a href="https://github.com/herawantomy/geomineplan/releases">Releases</a>

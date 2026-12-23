@@ -785,6 +785,69 @@ class AppState(OptimiseMixin, ProjectsMixin):
         return {"saved": [str(x) for x in paths]}
 
 
+GET_ROUTES = {"/api/init": "init_payload", "/api/optimize/settings": "opt_settings_payload",
+              "/api/saves": "saves_payload", "/api/underground": "underground_payload",
+              "/api/projects": "projects_payload", "/api/projects/needs": "needs_payload",
+              "/api/ug/init": "ug_init_payload"}
+GET_LOCKED = {"/api/underground", "/api/ug/init"}
+GET_SAFE = {"/api/underground", "/api/projects/needs"}       # passed through json_safe
+POST_ROUTES = {"/api/optimize/start": "opt_start_payload", "/api/optimize/save-settings": "opt_save_settings_payload",
+               "/api/optimize/classify": "opt_classify_payload", "/api/optimize/export-shell": "opt_export_shell_payload",
+               "/api/optimize/design": "opt_design_payload", "/api/optimize/export-design": "opt_export_design_payload",
+               "/api/optimize/export": "opt_export_payload", "/api/evaluate": "evaluate_payload",
+               "/api/save": "save_payload", "/api/saves/load": "load_save_payload",
+               "/api/state/save": "state_save_payload", "/api/ug/evaluate": "ug_evaluate_payload",
+               "/api/projects/open": "open_payload", "/api/landforms": "lands_eval_payload",
+               "/api/landforms/export": "lands_export_payload", "/api/import-surface": "import_surface_payload",
+               "/api/projects/replace": "replace_payload", "/api/projects/create": "create_payload",
+               "/api/ug/save": "ug_save_payload"}
+POST_NO_BODY = {"/api/optimize/export-design", "/api/optimize/export"}
+POST_SAFE = {"/api/import-surface", "/api/projects/replace"}
+
+
+def handle_api(state: AppState, method: str, path: str, body: bytes | None = None, stream=None,
+               length: int = 0) -> tuple[int, Any] | None:
+    """Answer one ``/api/...`` request: ``(status code, JSON-ready object)``, or ``None`` for a GET that is not an
+    API route (a static file). The HTTP server below and the in-browser (Pyodide) build share this routing.
+
+    ``path`` may carry a query string (``/api/upload?kind=blocks&name=x.csv``); an upload reads ``length`` bytes from
+    ``stream`` (a file-like object), every other POST takes the JSON ``body``.
+    """
+    route = path.split("?")[0]
+    if method == "GET":
+        name = GET_ROUTES.get(route)
+        if name is None:
+            return None
+        if route in GET_LOCKED:
+            with state.lock:
+                out = getattr(state, name)()
+        else:
+            out = getattr(state, name)()
+        return 200, json_safe(out) if route in GET_SAFE else out
+    try:
+        if route == "/api/upload":   # raw file body, not JSON
+            from urllib.parse import parse_qs, urlsplit
+
+            q = parse_qs(urlsplit(path).query)
+            if stream is None:
+                import io
+
+                stream, length = io.BytesIO(body or b""), len(body or b"")
+            with state.lock:
+                return 200, json_safe(state.upload(q.get("kind", [""])[0], q.get("name", [""])[0], stream, length))
+        data = json.loads(body or b"{}")
+        if route == "/api/optimize/run":     # long run: outside the evaluate lock
+            return 200, state.opt_run_payload(data)
+        with state.lock:
+            name = POST_ROUTES.get(route)
+            if name is not None:
+                out = getattr(state, name)() if route in POST_NO_BODY else getattr(state, name)(data)
+                return 200, json_safe(out) if route in POST_SAFE else out
+        return 404, {"error": "unknown endpoint"}
+    except Exception as exc:  # report to the page, keep serving
+        return 400, {"error": f"{type(exc).__name__}: {exc}"}
+
+
 def make_handler(state: AppState):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):  # quiet
@@ -803,22 +866,9 @@ def make_handler(state: AppState):
 
         def do_GET(self) -> None:
             path = self.path.split("?")[0]
-            if path == "/api/init":
-                return self._json(state.init_payload())
-            if path == "/api/optimize/settings":
-                return self._json(state.opt_settings_payload())
-            if path == "/api/saves":
-                return self._json(state.saves_payload())
-            if path == "/api/underground":
-                with state.lock:
-                    return self._json(json_safe(state.underground_payload()))
-            if path == "/api/projects":
-                return self._json(state.projects_payload())
-            if path == "/api/projects/needs":
-                return self._json(json_safe(state.needs_payload()))
-            if path == "/api/ug/init":
-                with state.lock:
-                    return self._json(state.ug_init_payload())
+            res = handle_api(state, "GET", path)
+            if res is not None:
+                return self._json(res[1], res[0])
             name = "index.html" if path in ("/", "") else path.lstrip("/")
             f = (STATIC / name).resolve()
             if STATIC.resolve() not in f.parents and f != STATIC.resolve() or not f.is_file():
@@ -829,59 +879,11 @@ def make_handler(state: AppState):
 
         def do_POST(self) -> None:
             n = int(self.headers.get("Content-Length", 0))
-            try:
-                if self.path.startswith("/api/upload"):   # raw file body, not JSON
-                    from urllib.parse import parse_qs, urlsplit
-
-                    q = parse_qs(urlsplit(self.path).query)
-                    with state.lock:
-                        return self._json(json_safe(state.upload(q.get("kind", [""])[0], q.get("name", [""])[0],
-                                                                  self.rfile, n)))
-                body = json.loads(self.rfile.read(n) or b"{}")
-                if self.path == "/api/optimize/run":     # long run: outside the evaluate lock
-                    return self._json(state.opt_run_payload(body))
-                with state.lock:
-                    if self.path == "/api/optimize/start":
-                        return self._json(state.opt_start_payload(body))
-                    if self.path == "/api/optimize/save-settings":
-                        return self._json(state.opt_save_settings_payload(body))
-                    if self.path == "/api/optimize/classify":
-                        return self._json(state.opt_classify_payload(body))
-                    if self.path == "/api/optimize/export-shell":
-                        return self._json(state.opt_export_shell_payload(body))
-                    if self.path == "/api/optimize/design":
-                        return self._json(state.opt_design_payload(body))
-                    if self.path == "/api/optimize/export-design":
-                        return self._json(state.opt_export_design_payload())
-                    if self.path == "/api/optimize/export":
-                        return self._json(state.opt_export_payload())
-                    if self.path == "/api/evaluate":
-                        return self._json(state.evaluate_payload(body))
-                    if self.path == "/api/save":
-                        return self._json(state.save_payload(body))
-                    if self.path == "/api/saves/load":
-                        return self._json(state.load_save_payload(body))
-                    if self.path == "/api/state/save":
-                        return self._json(state.state_save_payload(body))
-                    if self.path == "/api/ug/evaluate":
-                        return self._json(state.ug_evaluate_payload(body))
-                    if self.path == "/api/projects/open":
-                        return self._json(state.open_payload(body))
-                    if self.path == "/api/landforms":
-                        return self._json(state.lands_eval_payload(body))
-                    if self.path == "/api/landforms/export":
-                        return self._json(state.lands_export_payload(body))
-                    if self.path == "/api/import-surface":
-                        return self._json(json_safe(state.import_surface_payload(body)))
-                    if self.path == "/api/projects/replace":
-                        return self._json(json_safe(state.replace_payload(body)))
-                    if self.path == "/api/projects/create":
-                        return self._json(state.create_payload(body))
-                    if self.path == "/api/ug/save":
-                        return self._json(state.ug_save_payload(body))
-                self._json({"error": "unknown endpoint"}, 404)
-            except Exception as exc:  # report to the page, keep serving
-                self._json({"error": f"{type(exc).__name__}: {exc}"}, 400)
+            if self.path.split("?")[0] == "/api/upload":
+                code, obj = handle_api(state, "POST", self.path, stream=self.rfile, length=n)
+            else:
+                code, obj = handle_api(state, "POST", self.path, self.rfile.read(n))
+            self._json(obj, code)
 
     return Handler
 

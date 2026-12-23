@@ -36,7 +36,7 @@ dependencies = [
   "shapely>=2.0",
   "pyyaml>=6.0",
   "openpyxl>=3.1",
-  "numba>=0.59",
+  "numba>=0.59; platform_system != \"Emscripten\"",
 ]
 
 [project.optional-dependencies]

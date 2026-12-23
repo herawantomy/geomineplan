@@ -124,13 +124,19 @@ def max_closure(values: np.ndarray, arcs_from: np.ndarray, arcs_to: np.ndarray) 
 # --------------------------------------------------------------------------------------- capped max-flow
 
 
-def _njit(f):
-    try:
-        from numba import njit
+try:  # numba compiles the capped solver below; without it (e.g. Python in a web browser) the exact solve uses scipy
+    from numba import njit as _numba_njit
 
-        return njit(cache=True)(f)
-    except ImportError:  # pragma: no cover - plain Python fallback (slow)
-        return f
+    HAVE_NUMBA = True
+except ImportError:  # pragma: no cover - environment without numba
+    _numba_njit = None
+    HAVE_NUMBA = False
+
+
+def _njit(f):
+    if HAVE_NUMBA:
+        return _numba_njit(cache=True)(f)
+    return f  # pragma: no cover - plain Python fallback (slow; only used for a capped solve without numba)
 
 
 @_njit
@@ -239,6 +245,10 @@ def max_closure_capped(values: np.ndarray, arcs_from: np.ndarray, arcs_to: np.nd
     pos_total = float(np.clip(values, 0, None).sum())
     if pos_total <= 0:
         return np.zeros(n, bool), {"iterations": 0, "finished": True, "value": 0.0, "upper_bound": 0.0, "gap": 0.0}
+    if not HAVE_NUMBA and not max_iterations:  # pragma: no cover - no numba: exact optimum with scipy's max-flow
+        mask = max_closure(values, arcs_from, arcs_to)
+        value = float(values[mask].sum())
+        return mask, {"iterations": 0, "finished": True, "value": value, "upper_bound": value, "gap": 0.0}
     scale = 100.0 if pos_total * 100 < 2**60 else (2**60) / pos_total  # cents
     cap0 = np.rint(values * scale).astype(np.int64)
     inf = int(np.clip(cap0, 0, None).sum()) + 1
@@ -517,7 +527,8 @@ def shell_surface(m: OptModel, mask: np.ndarray, topo: Grid) -> Grid:
 def nested_pits(blocks: pd.DataFrame, topo: Grid, cfg: PlanConfig, rfs: list[float],
                 cell: tuple[float, float, float] = (10.0, 10.0, 10.0), slope_deg: float | None = None,
                 max_levels: int = 8, exclude_mined: str | None = "mined", verbose: bool = False,
-                max_iterations: int | None = None, surface_topo: Grid | None = None
+                max_iterations: int | None = None, surface_topo: Grid | None = None,
+                masks: dict[float, np.ndarray] | None = None,
                 ) -> tuple[pd.DataFrame, dict[float, Grid], OptModel]:
     """Optimal pits for each revenue factor.
 
@@ -526,6 +537,8 @@ def nested_pits(blocks: pd.DataFrame, topo: Grid, cfg: PlanConfig, rfs: list[flo
             the exact optimum. A capped shell is still a valid pit (slopes respected), but may be worse.
         surface_topo: grid the shell surfaces are returned on (default ``topo``), e.g. the app's display grid
             when the optimiser runs on a coarser, larger topography.
+        masks: mined-cell masks by revenue factor from an earlier run with the same inputs (``OptModel.masks``);
+            those shells are rebuilt from the mask instead of being solved again.
 
     Returns:
         (table with one row per revenue factor, surfaces by revenue factor, optimisation model).
@@ -535,7 +548,13 @@ def nested_pits(blocks: pd.DataFrame, topo: Grid, cfg: PlanConfig, rfs: list[flo
     rows, shells = [], {}
     for rf in rfs:
         t0 = time.time()
-        mask, vals = solve_pit(m, cfg, rf, slope_deg, max_levels, max_iterations)
+        if masks is not None and rf in masks and np.size(masks[rf]) == m.size:
+            mask = np.asarray(masks[rf], bool).ravel()
+            vals = cell_values(m, cfg, rf)
+            value = float(vals["value"][mask].sum())
+            vals["solver"] = {"iterations": 0, "finished": True, "value": value, "upper_bound": value, "gap": 0.0}
+        else:
+            mask, vals = solve_pit(m, cfg, rf, slope_deg, max_levels, max_iterations)
         m.masks[rf] = mask
         row = {"rf": rf, "price": cfg.commodities[0].price * rf if cfg.commodities else float("nan"),
                "cells": int(mask.sum())}
