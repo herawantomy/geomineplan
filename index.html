@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GeoMinePlan atlas - interactive open-pit and underground mine design</title>
+<meta name="description" content="Interactive tour of GeoMinePlan, a Python package for open-pit and underground mine design in 3D, on a synthetic demo mine.">
+<link rel="stylesheet" href="./atlas.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="title-row">
+    <h1>GeoMinePlan <span class="ver">v0.9.0</span></h1>
+    <nav class="links" aria-label="Project links">
+      <a href="https://github.com/herawantomy/geomineplan">GitHub</a>
+      <a href="https://github.com/herawantomy/geomineplan/releases">Releases</a>
+      <a href="https://github.com/herawantomy/geomineplan#readme">Docs</a>
+    </nav>
+  </div>
+  <p class="subtitle">Open-pit and underground mine design in 3D, in plain Python: pit optimiser, benched designs, wall safety flags, stopes and money.</p>
+  <p class="byline">Maintained by Tomy Herawan &middot; MIT licence &middot; all data on this page is a made-up demo mine</p>
+</header>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="Topics"></nav>
+
+<main class="layout">
+  <section class="scene-wrap" aria-label="3D view">
+    <div id="scene"></div>
+    <div class="scene-tools">
+      <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="zout" title="Zoom out" aria-label="Zoom out">&minus;</button>
+      <button id="plan" title="Plan view" aria-label="Plan view">Plan</button>
+      <button id="reset" title="Reset view" aria-label="Reset view">Reset</button>
+    </div>
+    <div class="scene-legend" id="legend"></div>
+    <div class="scene-hint" id="hint">Drag to turn &middot; pinch or +/&minus; to zoom &middot; two fingers to pan</div>
+    <div class="loading" id="loading">Loading the demo mine&hellip;</div>
+  </section>
+  <section class="panel" id="panel" aria-live="polite"></section>
+</main>
+
+<footer class="foot">
+  Every number on this page comes from GeoMinePlan v0.9.0 runs on the synthetic Demo Mine
+  (<code>tools/build_site.py</code>). Screening tool, not a study: costs, prices and limits are placeholders.
+</footer>
+<script type="module" src="./atlas.js"></script>
+</body>
+</html>
