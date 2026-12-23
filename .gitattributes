@@ -1,0 +1,6 @@
+*.bin binary
+*.whl binary
+*.wasm binary
+*.zip binary
+*.npz binary
+* -text

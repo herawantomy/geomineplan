@@ -1,0 +1,1 @@
+Pyodide 314.0.8 (https://pyodide.org, Mozilla Public License 2.0) and the wheels of numpy, pandas, scipy, shapely, pyyaml, python-dateutil, pytz, six, openpyxl and et-xmlfile, each under its own licence (see the wheel's metadata). Unchanged copies, served from this folder so the app needs no CDN.

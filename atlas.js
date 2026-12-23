@@ -9,6 +9,15 @@ const GRADE_LIM = [0.2, 0.5, 1, 1.5, 2, 3, 5];
 const GRADE_COL = ["#3b4cc0", "#2a9df4", "#22b8a7", "#55c443", "#ffd23f", "#ff9f1c", "#d7191c"];
 const DOMAIN_COL = { west: "#4f7cc9", east: "#9b59b6" };
 const GEOL_COL = { LENS: "#e8543a", HOST: "#9aa3ad" };
+// chart colours per theme (dark is the default; the 3D ground keeps its own colours in both)
+const PAL = {
+  light: { grid: "#e7edf3", tick: "#5a6b7d", axis: "#9aa8b6", ink: "#17283a", halo: "#fff", blue: "#1f6fb2", red: "#c0392b",
+    green: "#2e9d4a", green2: "#2e7d32", orange: "#b4532b", orangeSoft: "#e9b98f", neg: "#c97b63", gray: "#b6bec8", ore: "#e8843a" },
+  dark: { grid: "#26364a", tick: "#a9b8c9", axis: "#5f7187", ink: "#e3eaf3", halo: "#151f2c", blue: "#62b0f5", red: "#ff8070",
+    green: "#5fd47a", green2: "#6fd07a", orange: "#ec8a55", orangeSoft: "#7b4c33", neg: "#e39a84", gray: "#56667a", ore: "#f39a4c" },
+};
+const theme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const C = new Proxy({}, { get: (_, k) => PAL[theme()][k] });
 
 // ------------------------------------------------------------------ formatting
 const fmtT = (t) => t == null ? "-" : Math.abs(t) >= 1e6 ? (t / 1e6).toFixed(2) + " Mt" : Math.abs(t) >= 1e3 ? (t / 1e3).toFixed(1) + " kt" : t.toFixed(0) + " t";
@@ -286,13 +295,13 @@ function chart(o) {
     `<defs><clipPath id="${cid}"><rect x="${L}" y="${T - 2}" width="${w - R - L}" height="${h - Bm - T + 2}"/></clipPath></defs>`;
   const xt = o.x.ticks || (o.x.log ? [] : ticks(o.x.min, o.x.max, 6));
   const ylt = o.yl.ticks || ticks(o.yl.min, o.yl.max, 5);
-  for (const v of ylt) s += `<line x1="${L}" x2="${w - R}" y1="${YL(v)}" y2="${YL(v)}" stroke="#e7edf3"/><text x="${L - 4}" y="${YL(v) + 3}" text-anchor="end" fill="#5a6b7d">${(o.yl.fmt || String)(v)}</text>`;
-  if (o.yr) for (const v of (o.yr.ticks || ticks(o.yr.min, o.yr.max, 5))) s += `<text x="${w - R + 4}" y="${YR(v) + 3}" fill="${o.yr.color || "#5a6b7d"}">${(o.yr.fmt || String)(v)}</text>`;
-  for (const v of xt) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${h - Bm}" y2="${h - Bm + 4}" stroke="#9aa8b6"/><text x="${X(v)}" y="${h - Bm + 14}" text-anchor="middle" fill="#5a6b7d">${(o.x.fmt || String)(v)}</text>`;
-  s += `<line x1="${L}" x2="${w - R}" y1="${h - Bm}" y2="${h - Bm}" stroke="#9aa8b6"/>`;
-  if (o.x.label) s += `<text x="${(L + w - R) / 2}" y="${h - 6}" text-anchor="middle" fill="#17283a" font-size="11">${o.x.label}</text>`;
-  if (o.yl.label) s += `<text x="10" y="${(T + h - Bm) / 2}" transform="rotate(-90 10 ${(T + h - Bm) / 2})" text-anchor="middle" fill="${o.yl.color || "#17283a"}" font-size="11">${o.yl.label}</text>`;
-  if (o.yr && o.yr.label) s += `<text x="${w - 6}" y="${(T + h - Bm) / 2}" transform="rotate(90 ${w - 6} ${(T + h - Bm) / 2})" text-anchor="middle" fill="${o.yr.color || "#17283a"}" font-size="11">${o.yr.label}</text>`;
+  for (const v of ylt) s += `<line x1="${L}" x2="${w - R}" y1="${YL(v)}" y2="${YL(v)}" stroke="${C.grid}"/><text x="${L - 4}" y="${YL(v) + 3}" text-anchor="end" fill="${C.tick}">${(o.yl.fmt || String)(v)}</text>`;
+  if (o.yr) for (const v of (o.yr.ticks || ticks(o.yr.min, o.yr.max, 5))) s += `<text x="${w - R + 4}" y="${YR(v) + 3}" fill="${o.yr.color || C.tick}">${(o.yr.fmt || String)(v)}</text>`;
+  for (const v of xt) s += `<line x1="${X(v)}" x2="${X(v)}" y1="${h - Bm}" y2="${h - Bm + 4}" stroke="${C.axis}"/><text x="${X(v)}" y="${h - Bm + 14}" text-anchor="middle" fill="${C.tick}">${(o.x.fmt || String)(v)}</text>`;
+  s += `<line x1="${L}" x2="${w - R}" y1="${h - Bm}" y2="${h - Bm}" stroke="${C.axis}"/>`;
+  if (o.x.label) s += `<text x="${(L + w - R) / 2}" y="${h - 6}" text-anchor="middle" fill="${C.ink}" font-size="11">${o.x.label}</text>`;
+  if (o.yl.label) s += `<text x="10" y="${(T + h - Bm) / 2}" transform="rotate(-90 10 ${(T + h - Bm) / 2})" text-anchor="middle" fill="${o.yl.color || C.ink}" font-size="11">${o.yl.label}</text>`;
+  if (o.yr && o.yr.label) s += `<text x="${w - 6}" y="${(T + h - Bm) / 2}" transform="rotate(90 ${w - 6} ${(T + h - Bm) / 2})" text-anchor="middle" fill="${o.yr.color || C.ink}" font-size="11">${o.yr.label}</text>`;
   s += `<g clip-path="url(#${cid})">`;
   for (const se of o.series) {
     const Y = se.axis === "r" ? YR : YL;
@@ -301,14 +310,14 @@ function chart(o) {
       se.pts.forEach((p, n) => { const y0 = Y(Math.max(se.base ?? 0, (se.axis === "r" ? o.yr : o.yl).min)); const y1 = Y(p[1]);
         s += `<rect x="${X(p[0]) - bw / 2}" y="${Math.min(y0, y1)}" width="${bw}" height="${Math.abs(y0 - y1)}" fill="${se.colors ? se.colors[n] : se.color}" opacity="${se.opacity ?? 0.85}"/>`; });
     } else if (se.kind === "dots") {
-      se.pts.forEach((p, n) => { s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${se.r || 3.5}" fill="${se.colors ? se.colors[n] : se.color}" stroke="#fff" stroke-width="1"/>`; });
+      se.pts.forEach((p, n) => { s += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="${se.r || 3.5}" fill="${se.colors ? se.colors[n] : se.color}" stroke="${C.halo}" stroke-width="1"/>`; });
     } else {
       s += `<polyline fill="none" stroke="${se.color}" stroke-width="${se.width || 2}" ${se.dash ? `stroke-dasharray="${se.dash}"` : ""} points="${se.pts.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")}"/>`;
     }
   }
   s += "</g>";
   for (const v of o.vlines || []) s += `<line x1="${X(v.x)}" x2="${X(v.x)}" y1="${T}" y2="${h - Bm}" stroke="${v.color}" stroke-width="${v.width || 1.5}" ${v.dash ? `stroke-dasharray="${v.dash}"` : ""}/>` + (v.label ? `<text x="${X(v.x) + 3}" y="${T + 10 + (v.dy || 0)}" fill="${v.color}" font-size="10">${v.label}</text>` : "");
-  for (const p of o.marks || []) s += `<circle cx="${X(p.x)}" cy="${(p.axis === "r" ? YR : YL)(p.y)}" r="${p.r || 6}" fill="${p.color}" stroke="#fff" stroke-width="2"/>`;
+  for (const p of o.marks || []) s += `<circle cx="${X(p.x)}" cy="${(p.axis === "r" ? YR : YL)(p.y)}" r="${p.r || 6}" fill="${p.color}" stroke="${C.halo}" stroke-width="2"/>`;
   return s + "</svg>";
 }
 
@@ -364,11 +373,11 @@ TABS.push({
       const tmax = gt[0].tonnes / 1e6;
       $("#c1").innerHTML = chart({
         title: "grade-tonnage", x: { min: cuts[0], max: cuts[cuts.length - 1], label: "Cut-off grade (g/t Au)", fmt: (v) => v.toFixed(1) },
-        yl: { min: 0, max: Math.ceil(tmax / 5) * 5, label: "Tonnes (Mt)", color: "#1f6fb2" },
-        yr: { min: 0, max: Math.ceil(gt[gt.length - 1].grade + 0.5), label: "Mean grade (g/t)", color: "#c0392b", fmt: (v) => v.toFixed(0) },
-        series: [{ pts: gt.map((g) => [g.cutoff, g.tonnes / 1e6]), color: "#1f6fb2" }, { pts: gt.map((g) => [g.cutoff, g.grade]), color: "#c0392b", axis: "r", dash: "5 3" }],
-        vlines: [{ x: cut, color: "#17283a", label: "cut-off" }, { x: D.breakeven_cutoff, color: "#2e9d4a", dash: "3 3", label: "break-even", dy: 12 }],
-        marks: [{ x: cut, y: r.tonnes / 1e6, color: "#1f6fb2" }],
+        yl: { min: 0, max: Math.ceil(tmax / 5) * 5, label: "Tonnes (Mt)", color: C.blue },
+        yr: { min: 0, max: Math.ceil(gt[gt.length - 1].grade + 0.5), label: "Mean grade (g/t)", color: C.red, fmt: (v) => v.toFixed(0) },
+        series: [{ pts: gt.map((g) => [g.cutoff, g.tonnes / 1e6]), color: C.blue }, { pts: gt.map((g) => [g.cutoff, g.grade]), color: C.red, axis: "r", dash: "5 3" }],
+        vlines: [{ x: cut, color: C.ink, label: "cut-off" }, { x: D.breakeven_cutoff, color: C.green, dash: "3 3", label: "break-even", dy: 12 }],
+        marks: [{ x: cut, y: r.tonnes / 1e6, color: C.blue }],
       });
     };
     setPatch(null); paintTerrain(); groundOpacity(0.35);
@@ -402,11 +411,11 @@ TABS.push({
       const vmax = Math.max(...S.map((x) => x.value)) / 1e6, omax = Math.max(...S.map((x) => x.ore_t)) / 1e6;
       $("#c2").innerHTML = chart({
         title: "profit curve", x: { min: S[0].rf - 0.05, max: S[S.length - 1].rf + 0.05, label: "Revenue factor", fmt: (v) => v.toFixed(1), ticks: S.filter((_, k) => k % 2 === 0).map((x) => x.rf) },
-        yl: { min: Math.floor(S[0].value / 1e8) * 100, max: Math.ceil(vmax / 100) * 100, label: `Value (M ${CUR})`, color: "#1f6fb2" },
-        yr: { min: 0, max: Math.ceil(omax / 5) * 5, label: "Ore (Mt)", color: "#b4532b" },
-        series: [{ kind: "bar", axis: "r", pts: S.map((x) => [x.rf, x.ore_t / 1e6]), colors: S.map((_, k) => (k === n ? "#b4532b" : "#e9b98f")), barw: 14 },
-          { pts: S.map((x) => [x.rf, x.value / 1e6]), color: "#1f6fb2" }, { kind: "dots", pts: S.map((x) => [x.rf, x.value / 1e6]), color: "#1f6fb2" }],
-        marks: [{ x: s.rf, y: s.value / 1e6, color: "#17283a" }],
+        yl: { min: Math.floor(S[0].value / 1e8) * 100, max: Math.ceil(vmax / 100) * 100, label: `Value (M ${CUR})`, color: C.blue },
+        yr: { min: 0, max: Math.ceil(omax / 5) * 5, label: "Ore (Mt)", color: C.orange },
+        series: [{ kind: "bar", axis: "r", pts: S.map((x) => [x.rf, x.ore_t / 1e6]), colors: S.map((_, k) => (k === n ? C.orange : C.orangeSoft)), barw: 14 },
+          { pts: S.map((x) => [x.rf, x.value / 1e6]), color: C.blue }, { kind: "dots", pts: S.map((x) => [x.rf, x.value / 1e6]), color: C.blue }],
+        marks: [{ x: s.rf, y: s.value / 1e6, color: C.ink }],
       });
       legend.innerHTML = legendRows([["#f2c27c", "shallow part of the shell"], ["#b4532b", "deep part"]], "Pit shell");
     };
@@ -598,26 +607,26 @@ TABS.push({
       const Y = (v) => T + (top - v) / (top - bot || 1) * (h - T - Bm);
       const bw = (w - L - Rr) / 5;
       let svg = `<svg viewBox="0 0 ${w} ${h}" font-family="system-ui,sans-serif" font-size="10">`;
-      for (const v of ticks(bot, top, 4)) svg += `<line x1="${L}" x2="${w - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e7edf3"/><text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" fill="#5a6b7d">${v}</text>`;
+      for (const v of ticks(bot, top, 4)) svg += `<line x1="${L}" x2="${w - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${C.grid}"/><text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end" fill="${C.tick}">${v}</text>`;
       let run = 0;
       steps.forEach(([k, v], n) => {
         const a = run / 1e6, b = (run + v) / 1e6; run += v;
-        svg += `<rect x="${L + n * bw + 6}" y="${Y(Math.max(a, b))}" width="${bw - 12}" height="${Math.max(1, Math.abs(Y(a) - Y(b)))}" fill="${v >= 0 ? "#1f6fb2" : "#c97b63"}"/>`
-          + `<text x="${L + n * bw + bw / 2}" y="${h - Bm + 12}" text-anchor="middle" fill="#17283a">${k}</text>`;
+        svg += `<rect x="${L + n * bw + 6}" y="${Y(Math.max(a, b))}" width="${bw - 12}" height="${Math.max(1, Math.abs(Y(a) - Y(b)))}" fill="${v >= 0 ? C.blue : C.neg}"/>`
+          + `<text x="${L + n * bw + bw / 2}" y="${h - Bm + 12}" text-anchor="middle" fill="${C.ink}">${k}</text>`;
       });
       svg += `<rect x="${L + 4 * bw + 6}" y="${Y(Math.max(0, s.ebitda / 1e6))}" width="${bw - 12}" height="${Math.max(1, Math.abs(Y(0) - Y(s.ebitda / 1e6)))}" fill="${s.ebitda >= 0 ? STATUS.green : STATUS.red}"/>`
-        + `<text x="${L + 4.5 * bw}" y="${h - Bm + 12}" text-anchor="middle" fill="#17283a" font-weight="700">EBITDA</text>`
-        + `<line x1="${L}" x2="${w - Rr}" y1="${Y(0)}" y2="${Y(0)}" stroke="#9aa8b6"/></svg>`;
+        + `<text x="${L + 4.5 * bw}" y="${h - Bm + 12}" text-anchor="middle" fill="${C.ink}" font-weight="700">EBITDA</text>`
+        + `<line x1="${L}" x2="${w - Rr}" y1="${Y(0)}" y2="${Y(0)}" stroke="${C.axis}"/></svg>`;
       $("#c6a").innerHTML = svg;
       const b = r.benches, rl = b.from_rl.map((v) => v + 5), tmax = Math.max(...b.ore_kt.map((o, k) => o + b.waste_kt[k])) / 1e3;
       const mg = b.margin_m, mmin = Math.min(0, ...mg), mmax = Math.max(...mg, 1);
       $("#c6b").innerHTML = chart({
         title: "bench tonnes", x: { min: rl[0] - 10, max: rl[rl.length - 1] + 10, label: "Bench RL (m)" },
         yl: { min: 0, max: Math.ceil(tmax * 2) / 2 || 1, label: "Tonnes (Mt)", fmt: (v) => v.toFixed(1) },
-        yr: { min: Math.floor(mmin / 10) * 10, max: Math.ceil(mmax / 10) * 10, label: `Margin (M ${CUR})`, color: "#2e7d32" },
-        series: [{ kind: "bar", pts: rl.map((x, k) => [x, (b.ore_kt[k] + b.waste_kt[k]) / 1e3]), color: "#b6bec8", barw: 5 },
-          { kind: "bar", pts: rl.map((x, k) => [x, b.ore_kt[k] / 1e3]), color: "#e8843a", barw: 5 },
-          { pts: rl.map((x, k) => [x, mg[k]]), color: "#2e7d32", axis: "r" }],
+        yr: { min: Math.floor(mmin / 10) * 10, max: Math.ceil(mmax / 10) * 10, label: `Margin (M ${CUR})`, color: C.green2 },
+        series: [{ kind: "bar", pts: rl.map((x, k) => [x, (b.ore_kt[k] + b.waste_kt[k]) / 1e3]), color: C.gray, barw: 5 },
+          { kind: "bar", pts: rl.map((x, k) => [x, b.ore_kt[k] / 1e3]), color: C.ore, barw: 5 },
+          { pts: rl.map((x, k) => [x, mg[k]]), color: C.green2, axis: "r" }],
       });
       legend.innerHTML = legendRows([["#f2c27c", "pit (shallow)"], ["#b4532b", "pit (deep)"]], "Drag design");
     };
@@ -634,6 +643,11 @@ TABS.push({
     const SD = D.shell_design, c = SD.cases.find((x) => x.batter === 65 && x.berm === 6 && x.ramp === 20);
     panel.innerHTML = `<h2>7 &middot; How to use it</h2>
       <p class="lead">GeoMinePlan is a Python package with a local 3D app in the browser. It runs offline on your own computer.</p>
+      <div class="app-card"><b>Try the full app here, no install</b>
+        <p>The same app as <code>geomineplan app</code>, with the package's own Python running inside this browser (Pyodide):
+        drag the pit, run the optimiser, design from a shell, stopes and tunnels, dumps, your own files and exports as downloads.
+        The first visit downloads about 40 MB; nothing leaves your device.</p>
+        <a class="btn-app" href="./app/">Open the full app &rarr;</a></div>
       <h3>Install and open the demo</h3>
       <pre>pip install git+https://github.com/herawantomy/geomineplan.git
 geomineplan app        # opens http://127.0.0.1:8570</pre>
@@ -666,8 +680,10 @@ print(ev.summary["ebitda"], ev.walls[["wall", "status"]])</pre>
 // ------------------------------------------------------------------ tab switching
 const tabBar = $("#tabs");
 tabBar.innerHTML = TABS.map((t, n) => `<button role="tab" id="tab-${t.id}" aria-selected="false" data-n="${n}"><span class="n">${n + 1}</span>${t.title}</button>`).join("");
+let current = 0;
 function openTab(n, push = true) {
   const t = TABS[n];
+  current = n;
   for (const b of tabBar.children) b.setAttribute("aria-selected", b.dataset.n == n);
   tabBar.children[n].scrollIntoView({ block: "nearest", inline: "nearest" });
   clearOverlay();
@@ -678,6 +694,23 @@ function openTab(n, push = true) {
 }
 tabBar.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) openTab(+b.dataset.n); });
 window.addEventListener("hashchange", () => { const n = TABS.findIndex((t) => "#" + t.id === location.hash); if (n >= 0) openTab(n, false); });
+// light / dark switch (same key as the app, so both remember one choice)
+const themeBtn = $("#themeBtn");
+function paintThemeBtn() {
+  const dark = theme() === "dark";
+  themeBtn.textContent = dark ? "\u2600 Light" : "\u263E Dark";
+  themeBtn.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+}
+if (themeBtn) {
+  paintThemeBtn();
+  themeBtn.addEventListener("click", () => {
+    const next = theme() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("geomineplan_theme", next);
+    paintThemeBtn();
+    clearOverlay(); TABS[current].enter();   // redraw charts in the new colours, keep the camera
+  });
+}
 const start = Math.max(0, TABS.findIndex((t) => "#" + t.id === location.hash));
 resize();
 openTab(start, false);

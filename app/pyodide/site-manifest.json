@@ -1,0 +1,32 @@
+{
+ "pyodide": "314.0.8",
+ "core_mb": 13.54,
+ "total_mb": 37.6,
+ "load": [
+  "numpy",
+  "pandas",
+  "python-dateutil",
+  "six",
+  "pytz",
+  "scipy",
+  "shapely",
+  "pyyaml",
+  "openpyxl-3.1.5-py2.py3-none-any.whl",
+  "et_xmlfile-2.0.0-py3-none-any.whl",
+  "geomineplan-0.9.0-py3-none-any.whl"
+ ],
+ "sizes": {
+  "numpy": 2.96,
+  "pandas": 4.18,
+  "python-dateutil": 0.23,
+  "six": 0.01,
+  "pytz": 0.51,
+  "scipy": 14.03,
+  "shapely": 0.85,
+  "pyyaml": 0.11,
+  "openpyxl": 0.25,
+  "et_xmlfile": 0.02,
+  "geomineplan": 0.89
+ },
+ "wheel": "geomineplan-0.9.0-py3-none-any.whl"
+}
